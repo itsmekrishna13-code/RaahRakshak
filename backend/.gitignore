@@ -1,0 +1,20 @@
+# Secrets and local environment
+.env
+
+# Runtime artefacts
+uploads/
+outputs/
+ml/weights/
+*.mp4
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/

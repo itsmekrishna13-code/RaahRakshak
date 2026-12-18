@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+pydantic-settings
+opencv-python-headless
+numpy
+ultralytics==8.4.246
+supabase
+httpx
+pytest
+python-dotenv
