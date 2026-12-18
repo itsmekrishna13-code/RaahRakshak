@@ -403,6 +403,69 @@ class SupabaseService:
             self._fallback_save(safe_id, data)
         return rows
 
+    def update_detection_locations(
+        self, job_id: str, updates: list[dict]
+    ) -> list[dict]:
+        """Set latitude/longitude/gps_accuracy_m on existing detections."""
+        safe_id = _safe_job_id(job_id)
+        normalized: list[dict] = []
+        for update in updates or []:
+            detection_id = update.get("id")
+            if not detection_id:
+                continue
+            normalized.append(
+                {
+                    "id": str(detection_id),
+                    "latitude": update.get("latitude"),
+                    "longitude": update.get("longitude"),
+                    "gps_accuracy_m": update.get("gps_accuracy_m"),
+                }
+            )
+        if not normalized:
+            return []
+
+        client = self._get_client()
+        if client is not None:
+            try:
+                self._job_exists(client, safe_id)
+                updated_rows: list[dict] = []
+                for update in normalized:
+                    res = (
+                        client.table(DETECTIONS_TABLE)
+                        .update(
+                            {
+                                "latitude": update["latitude"],
+                                "longitude": update["longitude"],
+                                "gps_accuracy_m": update["gps_accuracy_m"],
+                            }
+                        )
+                        .eq("id", update["id"])
+                        .eq("job_id", safe_id)
+                        .execute()
+                    )
+                    updated_rows.extend(res.data or [])
+                return updated_rows
+            except JobNotFoundError:
+                raise
+            except Exception as exc:
+                self._log_fallback("update_detection_locations", exc)
+        else:
+            self._log_fallback("update_detection_locations")
+
+        data = self._fallback_load(safe_id)
+        by_id = {update["id"]: update for update in normalized}
+        updated_rows = []
+        for detection in data["detections"]:
+            update = by_id.get(str(detection.get("id")))
+            if update is None:
+                continue
+            detection["latitude"] = update["latitude"]
+            detection["longitude"] = update["longitude"]
+            detection["gps_accuracy_m"] = update["gps_accuracy_m"]
+            updated_rows.append(detection)
+        self._fallback_save(safe_id, data)
+        return updated_rows
+
     # ---------------------------------------------------------------- evidence
 
     def upload_evidence(

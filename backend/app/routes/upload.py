@@ -1,17 +1,18 @@
 """Inspection upload route: POST /api/v1/inspections.
 
 Streams the uploaded video to uploads/{uuid}.mp4 in chunks (never using the
-client filename as a path), validates it, and creates a queued job.
-Pipeline execution is intentionally NOT wired here yet (Phase 5 hook below).
+client filename as a path), validates it, creates a queued job, and schedules
+detection_service.run_job in the background so the response returns at once.
 """
 
 import logging
 import uuid
 
-from fastapi import APIRouter, File, UploadFile
+from fastapi import APIRouter, BackgroundTasks, File, UploadFile
 
 from app.config import get_settings
 from app.models.schemas import JobCreated
+from app.services.detection_service import run_job
 from app.services.supabase_service import repository
 from app.utils.errors import UploadTooLargeError
 from app.utils.file_validator import validate_extension, validate_video_file
@@ -25,7 +26,9 @@ _MAX_FILENAME_METADATA_LEN = 255
 
 
 @router.post("/inspections", response_model=JobCreated)
-async def create_inspection(file: UploadFile = File(...)) -> JobCreated:
+async def create_inspection(
+    background_tasks: BackgroundTasks, file: UploadFile = File(...)
+) -> JobCreated:
     settings = get_settings()
     filename = (file.filename or "").strip()
     validate_extension(filename)
@@ -64,8 +67,8 @@ async def create_inspection(file: UploadFile = File(...)) -> JobCreated:
     finally:
         await file.close()
 
-    # PHASE 5 HOOK: schedule detection_service.run_job(job["id"], video_path)
-    # here via FastAPI BackgroundTasks so the response returns immediately.
+    # Run the detection pipeline after the response is sent (one job at a time).
+    background_tasks.add_task(run_job, job["id"], video_path)
 
     logger.info("Queued inspection job %s", job["id"])
     return JobCreated(job_id=job["id"], status=job["status"])
