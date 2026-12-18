@@ -203,12 +203,17 @@ def detect_image(
 
 
 def _open_browser_mp4_writer(
-    out_path: Path, fps: float, width: int, height: int
+    out_path: Path, fps: float, width: int, height: int, *, fast_cloud: bool = False
 ) -> tuple[Any, str]:
     """Create a browser-compatible H.264 MP4 writer via imageio-ffmpeg, or fall back to mp4v."""
     if imageio_ffmpeg is not None:
         try:
             ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            vf = (
+                "scale='min(640,iw)':-2,scale=trunc(iw/2)*2:trunc(ih/2)*2"
+                if fast_cloud
+                else "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+            )
             cmd = [
                 ffmpeg_exe,
                 "-y",
@@ -228,11 +233,13 @@ def _open_browser_mp4_writer(
                 "-vcodec",
                 "libx264",
                 "-preset",
-                "veryfast",
+                "ultrafast" if fast_cloud else "veryfast",
                 "-crf",
-                "22",
+                "26" if fast_cloud else "22",
+                "-threads",
+                "1" if fast_cloud else "0",
                 "-vf",
-                "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+                vf,
                 "-pix_fmt",
                 "yuv420p",
                 "-movflags",
@@ -274,10 +281,11 @@ def detect_video(
     height = int(meta["height"])
     total_frame_count = int(meta.get("frame_count") or 0)
     duration_sec = round(float(meta["duration_s"]), 2)
-    # Run smooth per-frame inference on GPU/PyTorch; sample smartly on CPU-only ONNX cloud tiers
-    # so video detection stays fast without starving health checks.
-    if ml_detection.is_onnx_cpu_mode():
-        step = max(1, total_frame_count // 18) if total_frame_count > 0 else max(1, int(round(native_fps)))
+    # Run smooth per-frame inference on GPU/PyTorch; use faster adaptive sampling + lightweight
+    # H.264 encoding on CPU-only ONNX cloud tiers (Render Free 0.1 vCPU).
+    fast_cloud = ml_detection.is_onnx_cpu_mode()
+    if fast_cloud:
+        step = max(1, total_frame_count // 12) if total_frame_count > 0 else max(1, int(round(native_fps)))
     elif 0 < total_frame_count <= 900:
         step = 1
     elif total_frame_count > 900:
@@ -296,7 +304,9 @@ def detect_video(
     if not capture.isOpened():
         raise InvalidVideoError("Uploaded file could not be decoded as a video.")
 
-    writer, writer_kind = _open_browser_mp4_writer(video_out_path, native_fps, width, height)
+    writer, writer_kind = _open_browser_mp4_writer(
+        video_out_path, native_fps, width, height, fast_cloud=fast_cloud
+    )
 
     started = time.perf_counter()
     all_items: list[dict[str, Any]] = []
