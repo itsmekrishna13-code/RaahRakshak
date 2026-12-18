@@ -11,7 +11,7 @@ import {
   Video,
   VideoOff,
 } from 'lucide-react';
-import { apiClient, resolveMediaUrl, uploadDetection } from '../api/client';
+import { apiClient, getStoredApiBaseUrl, resolveMediaUrl, uploadDetection } from '../api/client';
 import { SeverityBadge } from '../components/ui/SeverityBadge';
 import { useApp } from '../context/AppContext';
 import type { DetectionRunResponse, InspectionRecord } from '../types/api';
@@ -32,44 +32,58 @@ interface CameraNode {
 const CAMERA_NODES: CameraNode[] = [
   {
     id: 'CAM-01',
-    name: 'NH-48 Highway Dashcam Feed (Live Loop)',
-    corridor: 'NH-48 Delhi–Gurugram Expressway',
-    city: 'Gurugram',
-    lat: 28.4421,
-    lng: 77.0185,
+    name: 'Mumbai Highway Traffic (Live Loop)',
+    corridor: 'Mumbai Eastern / Western Highway Corridor',
+    city: 'Mumbai',
+    lat: 19.076,
+    lng: 72.8777,
     streamType: 'sample',
-    sampleUrl: '/media/samples/sample-highway-dashcam.webm',
-    statusLabel: 'Live Highway Feed · YOLO11n Ready',
+    sampleUrl: '/videos/cam-03-mumbai-aerial.mp4',
+    statusLabel: 'Pexels Live Loop · YOLO11n Ready',
   },
   {
     id: 'CAM-02',
-    name: 'Local Device Camera (USB / Webcam)',
-    corridor: 'Field Inspection Unit',
-    city: 'Local Device',
+    name: 'Pothole Patrol — Live YOLO Feed',
+    corridor: 'NH-48 Rural / Arterial Stretch',
+    city: 'Live AI Feed',
     lat: 28.4595,
     lng: 77.0266,
-    streamType: 'webcam',
-    statusLabel: 'Live Browser Camera Hook',
+    streamType: 'sample',
+    sampleUrl: '/videos/cam-02-pothole-yolo.mp4',
+    statusLabel: 'YOLO11n Pothole Loop · Live Feed',
   },
   {
     id: 'CAM-03',
-    name: 'Patrol Dashcam — Western Express Hwy',
+    name: 'Patrol Feed — Western Express Hwy',
     corridor: 'Western Express Highway (WEH)',
     city: 'Mumbai',
     lat: 19.1363,
     lng: 72.8559,
-    streamType: 'custom',
-    statusLabel: 'Awaiting Remote RTSP / HTTP Feed',
+    streamType: 'sample',
+    sampleUrl: '/videos/cam-mumbai-street-16x9.mp4',
+    statusLabel: 'Traffic Flow Loop · YOLO11n Ready',
   },
   {
     id: 'CAM-04',
-    name: 'Corridor Node — Bengaluru ORR',
-    corridor: 'Bengaluru Outer Ring Road',
-    city: 'Bengaluru',
-    lat: 12.9569,
-    lng: 77.7011,
-    streamType: 'custom',
-    statusLabel: 'Awaiting Remote RTSP / HTTP Feed',
+    name: 'Flyover Underpass — Vijay Nagar Corridor',
+    corridor: 'Indian Urban Flyover & Underpass',
+    city: 'India · Flyover',
+    lat: 22.7533,
+    lng: 75.8937,
+    streamType: 'sample',
+    sampleUrl: '/videos/cam-05-india-drone.mp4',
+    statusLabel: 'Underpass Edge Feed · YOLO11n Ready',
+  },
+  {
+    id: 'CAM-05',
+    name: 'Highway Traffic 4K Drone Overview',
+    corridor: 'Multi-Lane Divided Highway Corridor',
+    city: 'Aerial · 16:9',
+    lat: 28.4421,
+    lng: 77.0185,
+    streamType: 'sample',
+    sampleUrl: '/videos/cam-aerial-highway-4k.mp4',
+    statusLabel: '16:9 Aerial Overview · YOLO11n Ready',
   },
 ];
 
@@ -81,14 +95,19 @@ export const LiveInvestigationPage: React.FC = () => {
 
   const [selectedCam, setSelectedCam] = useState<CameraNode>(CAMERA_NODES[0]);
   const [viewLayout, setViewLayout] = useState<'single' | 'grid'>('single');
-  const [customStreamUrl, setCustomStreamUrl] = useState('http://127.0.0.1:8000/api/detect/image');
-  const [yoloEndpoint, setYoloEndpoint] = useState('http://127.0.0.1:8000/api/ai/status');
+  const [customStreamUrl, setCustomStreamUrl] = useState(
+    `${getStoredApiBaseUrl() || 'http://127.0.0.1:8000'}/api/detect/image`
+  );
+  const [yoloEndpoint, setYoloEndpoint] = useState(
+    `${getStoredApiBaseUrl() || 'http://127.0.0.1:8000'}/api/ai/status`
+  );
   const [confidenceThreshold, setConfidenceThreshold] = useState<number>(
     settings.default_confidence_threshold
   );
 
   const [webcamError, setWebcamError] = useState<string | null>(null);
   const [webcamActive, setWebcamActive] = useState(false);
+  const [webcamRetry, setWebcamRetry] = useState(0);
 
   const [capturing, setCapturing] = useState(false);
   const [savingRecord, setSavingRecord] = useState(false);
@@ -122,14 +141,31 @@ export const LiveInvestigationPage: React.FC = () => {
       stopWebcam();
       return;
     }
+    // Always reset before starting webcam so stale `true` from sample feeds never shows a black box
+    stopWebcam();
+    if (viewLayout === 'grid') {
+      return;
+    }
     if (!navigator.mediaDevices?.getUserMedia) {
-      setWebcamError('Browser camera access is not available in this context.');
+      setWebcamError('Browser camera access is not available in this context (requires localhost or HTTPS).');
       return;
     }
     let cancelled = false;
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-      .then((stream) => {
+    const startStream = async () => {
+      try {
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'environment' },
+            audio: false,
+          });
+        } catch {
+          // Fallback for Windows laptops / USB webcams that reject facingMode constraints
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: false,
+          });
+        }
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -137,19 +173,25 @@ export const LiveInvestigationPage: React.FC = () => {
         webcamStreamRef.current = stream;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
         }
         setWebcamActive(true);
-      })
-      .catch((err) => {
+      } catch (err) {
+        if (cancelled) return;
+        setWebcamActive(false);
         setWebcamError(
-          err instanceof Error ? err.message : 'Camera permission denied or no camera detected.'
+          err instanceof Error
+            ? err.message
+            : 'Camera permission denied or no USB / webcam device detected.'
         );
-      });
+      }
+    };
+    void startStream();
 
     return () => {
       cancelled = true;
     };
-  }, [selectedCam]);
+  }, [selectedCam, viewLayout, webcamRetry]);
 
   const handleCaptureAndInspect = async () => {
     const vid = videoRef.current;
@@ -312,7 +354,7 @@ export const LiveInvestigationPage: React.FC = () => {
       </div>
 
       {/* Camera Node Tabs */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {CAMERA_NODES.map((cam) => {
           const active = selectedCam.id === cam.id;
           return (
@@ -373,18 +415,34 @@ export const LiveInvestigationPage: React.FC = () => {
                     </span>
                     <span className="rounded bg-[#FAFAF8] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5C5F66]">
                       {cam.streamType === 'sample'
-                        ? 'DASHCAM LIVE'
+                        ? 'LIVE FEED'
                         : cam.streamType === 'webcam'
                           ? 'LOCAL CAM'
                           : 'REMOTE STREAM'}
                     </span>
                   </div>
-                  <div className="flex aspect-video flex-col items-center justify-center bg-[#111111] p-4 text-center text-white/75">
-                    <Video className="h-7 w-7 text-[#E4FF97]" aria-hidden="true" />
-                    <p className="mt-2 text-xs font-semibold text-white">{cam.statusLabel}</p>
-                    <p className="mt-1 text-[11px] text-white/60">
-                      Click to focus &amp; connect live feed
-                    </p>
+                  <div className="relative aspect-video overflow-hidden bg-[#111111]">
+                    {cam.streamType === 'sample' && cam.sampleUrl ? (
+                      <video
+                        src={resolveMediaUrl(cam.sampleUrl)}
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full flex-col items-center justify-center p-4 text-center text-white/75">
+                        <Video className="h-7 w-7 text-[#E4FF97]" aria-hidden="true" />
+                        <p className="mt-2 text-xs font-semibold text-white">{cam.statusLabel}</p>
+                        <p className="mt-1 text-[11px] text-white/60">
+                          Click to focus &amp; connect live feed
+                        </p>
+                      </div>
+                    )}
+                    <span className="absolute bottom-2 left-2 rounded bg-black/65 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#E4FF97]">
+                      {cam.streamType === 'sample' ? 'LIVE LOOP' : 'CLICK TO ENABLE'}
+                    </span>
                   </div>
                 </div>
               ))}
@@ -419,6 +477,7 @@ export const LiveInvestigationPage: React.FC = () => {
               <div className="relative aspect-video w-full bg-[#111111]">
                 {selectedCam.streamType === 'sample' && selectedCam.sampleUrl && (
                   <video
+                    key={selectedCam.sampleUrl}
                     ref={videoRef}
                     src={resolveMediaUrl(selectedCam.sampleUrl)}
                     crossOrigin="anonymous"
@@ -435,6 +494,7 @@ export const LiveInvestigationPage: React.FC = () => {
                 {selectedCam.streamType === 'webcam' && (
                   <>
                     <video
+                      key="local-webcam-video"
                       ref={videoRef}
                       autoPlay
                       muted
@@ -449,8 +509,16 @@ export const LiveInvestigationPage: React.FC = () => {
                         </p>
                         <p className="mt-1 max-w-md text-xs text-white/70">
                           Allow camera access in Chrome for live local pothole frame capture, or
-                          select a remote YOLOv8 camera node above.
+                          connect a USB webcam and click Retry.
                         </p>
+                        <button
+                          type="button"
+                          onClick={() => setWebcamRetry((n) => n + 1)}
+                          className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-[#E4FF97] px-3.5 py-2 text-xs font-semibold text-[#111111] transition-colors hover:bg-[#D8F97B]"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Retry Camera
+                        </button>
                       </div>
                     )}
                   </>

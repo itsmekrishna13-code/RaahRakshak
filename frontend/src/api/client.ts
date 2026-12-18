@@ -77,7 +77,13 @@ export function resolveApiUrl(path: string, baseOverride?: string): string {
 
 export function resolveMediaUrl(path?: string | null): string {
   if (!path) return '';
-  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:')) {
+  if (
+    path.startsWith('http://') ||
+    path.startsWith('https://') ||
+    path.startsWith('blob:') ||
+    path.startsWith('/videos/') ||
+    path.startsWith('/logo')
+  ) {
     return path;
   }
   return resolveApiUrl(path);
