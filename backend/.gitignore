@@ -1,11 +1,19 @@
-# Secrets and local environment
+# Secrets and local environment (never commit real values; .env.example is the template)
 .env
 
-# Runtime artefacts
+# Runtime artefacts and local output files
 uploads/
 outputs/
 ml/weights/
+
+# Datasets and archives (must never be committed to this repository)
+data/
+datasets/
+*.zip
+
+# Media and model weights
 *.mp4
+*.pt
 
 # Python
 __pycache__/

@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     GPS_MATCH_TOLERANCE_MS: int = 1000
     GPS_MAX_ACCURACY_M: float = 25.0
 
+    # --- Output retention (local outputs/ directory) ---
+    # ASSUMPTION: 7-day default retention for local job output folders.
+    # Values <= 0 disable the sweep.
+    OUTPUT_RETENTION_DAYS: float = 7.0
+
     # --- CORS ---
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:3000"
 
@@ -100,6 +105,11 @@ class Settings(BaseSettings):
     @property
     def output_dir(self) -> Path:
         return BASE_DIR / "outputs"
+
+    @property
+    def output_retention_seconds(self) -> float:
+        """Retention window for outputs/ entries, in seconds."""
+        return float(self.OUTPUT_RETENTION_DAYS) * 86400.0
 
 
 @lru_cache

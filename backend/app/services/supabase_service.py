@@ -65,6 +65,10 @@ _DETECTION_COLUMNS = (
     "priority",
 )
 
+_UPLOAD_FILENAME_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.mp4$"
+)
+
 
 def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -82,6 +86,24 @@ def _safe_evidence_name(filename: str) -> str:
     name = Path(str(filename)).name
     name = re.sub(r"[^A-Za-z0-9._-]", "_", name)
     return name or "evidence.jpg"
+
+
+_UPLOAD_STORAGE_RE = re.compile(r"^uploads/([^/\\]+)$")
+
+
+def _safe_upload_file_path(storage_path: Any) -> Optional[Path]:
+    """Return the local uploads/ path for a server-generated upload reference.
+
+    Only the exact server-generated ``uploads/{uuid}.mp4`` reference is
+    accepted. Parent traversal, absolute paths, extra directories, and
+    unexpected names are ignored.
+    """
+    if not isinstance(storage_path, str):
+        return None
+    match = _UPLOAD_STORAGE_RE.fullmatch(storage_path)
+    if not match or not _UPLOAD_FILENAME_RE.fullmatch(match.group(1)):
+        return None
+    return get_settings().upload_dir / match.group(1)
 
 
 class SupabaseService:
@@ -522,24 +544,58 @@ class SupabaseService:
 
     # ------------------------------------------------------------------ delete
 
+    def _remove_uploaded_video(self, storage_path: Any, job_id: str) -> None:
+        """Best-effort removal of the job's local uploads/{uuid}.mp4 file."""
+        upload_path = _safe_upload_file_path(storage_path)
+        if upload_path is None:
+            return
+        try:
+            upload_path.unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Uploaded video cleanup failed for job %s", job_id)
+
     def delete_job(self, job_id: str) -> None:
         safe_id = _safe_job_id(job_id)
 
         client = self._get_client()
         if client is not None:
             try:
-                self._job_exists(client, safe_id)
-                # Best-effort removal of stored evidence objects.
+                existing = (
+                    client.table(JOBS_TABLE)
+                    .select("id, video_storage_path")
+                    .eq("id", safe_id)
+                    .limit(1)
+                    .execute()
+                )
+                if not existing.data:
+                    raise JobNotFoundError("Inspection job was not found.")
+                video_storage_path = (existing.data[0] or {}).get(
+                    "video_storage_path"
+                )
+                # Best-effort removal of ALL stored evidence objects (paged).
                 try:
                     prefix = f"{safe_id}/evidence"
-                    listing = client.storage.from_(EVIDENCE_BUCKET).list(prefix)
-                    paths = [
-                        f"{prefix}/{item['name']}"
-                        for item in (listing or [])
-                        if isinstance(item, dict) and item.get("name")
-                    ]
-                    if paths:
-                        client.storage.from_(EVIDENCE_BUCKET).remove(paths)
+                    bucket = client.storage.from_(EVIDENCE_BUCKET)
+                    paths: list[str] = []
+                    seen: set[str] = set()
+                    offset = 0
+                    while True:
+                        page = bucket.list(
+                            prefix, {"limit": 1000, "offset": offset}
+                        )
+                        page_paths = [
+                            f"{prefix}/{item['name']}"
+                            for item in (page or [])
+                            if isinstance(item, dict) and item.get("name")
+                        ]
+                        new_paths = [p for p in page_paths if p not in seen]
+                        if not new_paths:
+                            break
+                        seen.update(new_paths)
+                        paths.extend(new_paths)
+                        offset += len(page_paths)
+                    for start in range(0, len(paths), 100):
+                        bucket.remove(paths[start : start + 100])
                 except Exception as exc:
                     logger.warning(
                         "Evidence cleanup failed for job (type: %s); "
@@ -548,6 +604,7 @@ class SupabaseService:
                     )
                 client.table(JOBS_TABLE).delete().eq("id", safe_id).execute()
                 shutil.rmtree(self._local_job_dir(safe_id), ignore_errors=True)
+                self._remove_uploaded_video(video_storage_path, safe_id)
                 return
             except JobNotFoundError:
                 raise
@@ -556,8 +613,10 @@ class SupabaseService:
         else:
             self._log_fallback("delete_job")
 
-        self._fallback_load(safe_id)  # raises JobNotFoundError if absent
+        data = self._fallback_load(safe_id)  # raises JobNotFoundError if absent
+        video_storage_path = data["job"].get("video_storage_path")
         shutil.rmtree(self._local_job_dir(safe_id), ignore_errors=True)
+        self._remove_uploaded_video(video_storage_path, safe_id)
 
 
 # Shared repository instance used by routes/services.

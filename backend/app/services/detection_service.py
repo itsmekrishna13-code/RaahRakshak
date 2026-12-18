@@ -22,6 +22,8 @@ from app.services.video_service import iter_sampled_frames
 from app.services.severity_service import detection_score, priority_band
 from app.utils.deduplication import deduplicate_detections
 from app.utils.errors import InvalidVideoError, ModelError
+from app.utils.request_context import reset_job_id, set_job_id
+from app.utils.retention import purge_expired_outputs
 from ml.detection import predict
 
 logger = logging.getLogger("ps08.detection")
@@ -166,8 +168,10 @@ def run_job(job_id: str, video_path: str | Path) -> None:
     path = Path(video_path)
 
     with _JOB_LOCK:
+        job_token = set_job_id(job_id_text)
         try:
             _run_pipeline(job_id_text, path)
+            logger.info("Job %s completed", job_id_text)
         except InvalidVideoError as exc:
             logger.warning(
                 "Job %s failed: invalid video (%s)", job_id_text, type(exc).__name__
@@ -188,3 +192,5 @@ def run_job(job_id: str, video_path: str | Path) -> None:
                 path.unlink(missing_ok=True)
             except OSError:
                 logger.warning("Uploaded video cleanup failed for job %s", job_id_text)
+            reset_job_id(job_token)
+            purge_expired_outputs()

@@ -18,3 +18,32 @@ t99id48l5h.mp4
 # OS / Editor
 .DS_Store
 Thumbs.db
+
+# Secrets and local environment (never commit real values; .env.example is the template)
+.env
+
+# Runtime artefacts and local output files
+uploads/
+outputs/
+ml/weights/
+
+# Datasets and archives (must never be committed to this repository)
+data/
+datasets/
+*.zip
+
+# Media and model weights
+*.mp4
+*.pt
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Virtual environments
+venv/
+.venv/
+env/
+ENV/

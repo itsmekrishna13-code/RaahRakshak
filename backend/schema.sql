@@ -1,13 +1,20 @@
 -- =============================================================================
 -- PS08 Road Damage Detection Backend — Supabase PostgreSQL schema
--- Run this in the Supabase SQL editor (or via psql) on a fresh project.
--- All tables are backend-owned; the frontend never talks to the DB directly.
+-- Paste this whole file into the Supabase SQL Editor and click "Run".
+-- Safe to re-run: every statement is idempotent.
+-- All tables live in the `public` schema and are backend-owned; the frontend
+-- never talks to the database directly.
 -- =============================================================================
 
+-- gen_random_uuid() is built into PostgreSQL 13+ (Supabase). pgcrypto is
+-- already installed on Supabase; this line is a safe no-op there and keeps
+-- older servers working. No other extension is required.
+create extension if not exists pgcrypto;
+
 -- -----------------------------------------------------------------------------
--- inspection_jobs: one row per uploaded video / inspection job
+-- public.inspection_jobs: one row per uploaded video / inspection job
 -- -----------------------------------------------------------------------------
-create table if not exists inspection_jobs (
+create table if not exists public.inspection_jobs (
     id                  uuid primary key default gen_random_uuid(),
     created_at          timestamptz not null default now(),
     status              text not null default 'queued'
@@ -20,11 +27,11 @@ create table if not exists inspection_jobs (
 );
 
 -- -----------------------------------------------------------------------------
--- detections: one row per raw YOLO detection (deduplicated via cluster_id)
+-- public.detections: one row per raw YOLO detection (deduplicated via cluster_id)
 -- -----------------------------------------------------------------------------
-create table if not exists detections (
+create table if not exists public.detections (
     id                     uuid primary key default gen_random_uuid(),
-    job_id                 uuid not null references inspection_jobs (id) on delete cascade,
+    job_id                 uuid not null references public.inspection_jobs (id) on delete cascade,
     class_code             text not null,
     confidence             double precision not null check (confidence >= 0 and confidence <= 1),
     frame_index            integer not null check (frame_index >= 0),
@@ -44,11 +51,11 @@ create table if not exists detections (
 );
 
 -- -----------------------------------------------------------------------------
--- gps_samples: timestamped GPS points attached to a job (for location matching)
+-- public.gps_samples: timestamped GPS points attached to a job (location matching)
 -- -----------------------------------------------------------------------------
-create table if not exists gps_samples (
+create table if not exists public.gps_samples (
     id            uuid primary key default gen_random_uuid(),
-    job_id        uuid not null references inspection_jobs (id) on delete cascade,
+    job_id        uuid not null references public.inspection_jobs (id) on delete cascade,
     timestamp_ms  bigint not null check (timestamp_ms >= 0),
     latitude      double precision not null check (latitude >= -90 and latitude <= 90),
     longitude     double precision not null check (longitude >= -180 and longitude <= 180),
@@ -59,26 +66,31 @@ create table if not exists gps_samples (
 -- Indexes
 -- -----------------------------------------------------------------------------
 create index if not exists idx_detections_job_id
-    on detections (job_id);
+    on public.detections (job_id);
 create index if not exists idx_detections_job_id_video_timestamp_ms
-    on detections (job_id, video_timestamp_ms);
+    on public.detections (job_id, video_timestamp_ms);
 create index if not exists idx_gps_samples_job_id
-    on gps_samples (job_id);
+    on public.gps_samples (job_id);
 create index if not exists idx_gps_samples_job_id_timestamp_ms
-    on gps_samples (job_id, timestamp_ms);
+    on public.gps_samples (job_id, timestamp_ms);
 
 -- -----------------------------------------------------------------------------
 -- ROW LEVEL SECURITY (RLS) NOTE
--- Supabase exposes tables over its public REST API (PostgREST) using the anon
--- and service-role keys. If any table is reachable through that API, enable RLS
--- and write explicit policies per operation. The backend uses the service-role
--- key, which bypasses RLS, so RLS is defence in depth only — the backend must
--- still enforce authorization itself.
+-- Supabase exposes tables in the public schema over its public REST API
+-- (PostgREST) using the anon and service-role keys. If any table is reachable
+-- through that API with the anon key, enable RLS and write explicit policies
+-- per operation. The backend uses the service-role key, which bypasses RLS,
+-- so RLS is defence in depth only — the backend must still enforce
+-- authorization itself.
 --
 -- Example (uncomment and write real policies when tables are exposed):
---   alter table inspection_jobs enable row level security;
---   alter table detections enable row level security;
---   alter table gps_samples enable row level security;
+--   alter table public.inspection_jobs enable row level security;
+--   alter table public.detections enable row level security;
+--   alter table public.gps_samples enable row level security;
 --   -- then: create policy <name> on <table> for select/insert/... to <role> using (...);
 -- Until such policies exist, do NOT expose these tables with the anon key.
 -- -----------------------------------------------------------------------------
+
+-- Ask PostgREST (Supabase Data API) to reload its schema cache so the tables
+-- above are immediately visible to the backend.
+notify pgrst, 'reload schema';
