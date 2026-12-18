@@ -1,0 +1,20 @@
+# Dependencies & build artifacts
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/*.tsbuildinfo
+
+# Python cache & generated backend runtime media/db
+backend/__pycache__/
+backend/*.pyc
+backend/data/
+backend/media/
+
+# Local duplicate video
+t99id48l5h.mp4
+
+# OS / Editor
+.DS_Store
+Thumbs.db
