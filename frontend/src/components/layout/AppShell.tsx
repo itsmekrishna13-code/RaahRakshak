@@ -18,7 +18,6 @@ import {
   ScanSearch,
   Search,
   Settings,
-  Sparkles,
   Sun,
   User,
   X,
@@ -42,7 +41,6 @@ const NAV_ITEMS = [
   { to: '/reports', label: 'Reports', icon: FileText },
   { to: '/settings', label: 'Settings', icon: Settings },
   { to: '/help', label: 'Help & Documentation', icon: HelpCircle },
-  { to: '/future-scope', label: 'Future Scope', icon: Sparkles },
 ];
 
 export const AppShell: React.FC = () => {
