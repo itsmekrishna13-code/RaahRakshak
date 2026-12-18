@@ -6,6 +6,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { DecisionMakingPage } from './pages/DecisionMakingPage';
+import { FutureScopePage } from './pages/FutureScopePage';
 import { HelpPage } from './pages/HelpPage';
 import { LiveInvestigationPage } from './pages/LiveInvestigationPage';
 import { LoginIntroPage } from './pages/LoginIntroPage';
@@ -42,6 +43,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/help" element={<HelpPage />} />
+        <Route path="/future-scope" element={<FutureScopePage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
