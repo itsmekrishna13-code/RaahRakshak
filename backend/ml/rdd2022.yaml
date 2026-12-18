@@ -1,0 +1,22 @@
+# RAAHRAKSHAK — RDD2022 Road Damage Dataset Configuration (Ultralytics YOLO Format)
+#
+# Official Dataset Source:
+#   Paper / Repo : https://github.com/sekilab/RoadDamageDetector
+#   Archive (DOI): https://doi.org/10.6084/m9.figshare.21431547 (RDD2022.zip, ~12.36 GB)
+#   License      : CC BY 4.0
+#   Annotation   : Pascal VOC XML in raw archive; convert XML boxes to normalized
+#                  YOLO format (<class_id> <cx> <cy> <w> <h>) before fine-tuning.
+#
+# Note: The full 47,420-image dataset is NOT downloaded by default in this repo.
+# Place converted dataset folders at the `path` below before running YOLO training/val.
+
+path: ../datasets/rdd2022
+train: images/train
+val: images/val
+test: images/test
+
+names:
+  0: D00  # Longitudinal Crack
+  1: D10  # Transverse Crack
+  2: D20  # Alligator Crack
+  3: D40  # Pothole
