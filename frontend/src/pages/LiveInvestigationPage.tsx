@@ -24,51 +24,48 @@ interface CameraNode {
   city: string;
   lat: number;
   lng: number;
-  streamType: 'video' | 'webcam' | 'custom';
-  defaultSrc?: string;
+  streamType: 'webcam' | 'custom';
   statusLabel: string;
 }
 
 const CAMERA_NODES: CameraNode[] = [
   {
     id: 'CAM-01',
-    name: 'NH-48 Aerial & Gantry Feed',
-    corridor: 'NH-48 Delhi–Gurugram Expressway',
-    city: 'Gurugram',
-    lat: 28.4421,
-    lng: 77.0185,
-    streamType: 'video',
-    defaultSrc: '/videos/intro-highway.mp4',
-    statusLabel: 'Live Feed Ready',
-  },
-  {
-    id: 'CAM-02',
-    name: 'Patrol Dashcam — NH-48 Sector',
-    corridor: 'NH-48 Highway Survey',
-    city: 'Gurugram',
-    lat: 28.4595,
-    lng: 77.0266,
-    streamType: 'video',
-    defaultSrc: '/media/samples/sample-highway-dashcam.mp4',
-    statusLabel: 'Sample Dashcam Stream',
-  },
-  {
-    id: 'CAM-03',
     name: 'Local Device Camera (USB / Webcam)',
     corridor: 'Field Inspection Unit',
     city: 'Local Device',
-    lat: 28.6139,
-    lng: 77.209,
+    lat: 28.4421,
+    lng: 77.0185,
     streamType: 'webcam',
-    statusLabel: 'Browser Camera Hook',
+    statusLabel: 'Live Browser Camera Hook',
+  },
+  {
+    id: 'CAM-02',
+    name: 'YOLOv8 Highway CCTV Relay',
+    corridor: 'NH-48 Delhi–Gurugram Expressway',
+    city: 'Gurugram',
+    lat: 28.4595,
+    lng: 77.0266,
+    streamType: 'custom',
+    statusLabel: 'Awaiting YOLOv8 Backend Stream',
+  },
+  {
+    id: 'CAM-03',
+    name: 'Patrol Dashcam — Western Express Hwy',
+    corridor: 'Western Express Highway (WEH)',
+    city: 'Mumbai',
+    lat: 19.1363,
+    lng: 72.8559,
+    streamType: 'custom',
+    statusLabel: 'Awaiting YOLOv8 Backend Stream',
   },
   {
     id: 'CAM-04',
-    name: 'External YOLOv8 Stream URL',
-    corridor: 'Backend YOLOv8 RTSP / HTTP Relay',
-    city: 'Remote Node',
-    lat: 19.1363,
-    lng: 72.8559,
+    name: 'Corridor Node — Bengaluru ORR',
+    corridor: 'Bengaluru Outer Ring Road',
+    city: 'Bengaluru',
+    lat: 12.9569,
+    lng: 77.7011,
     streamType: 'custom',
     statusLabel: 'Awaiting YOLOv8 Backend Stream',
   },
@@ -144,10 +141,10 @@ export const LiveInvestigationPage: React.FC = () => {
 
   const handleCaptureAndInspect = async () => {
     const vid = videoRef.current;
-    if (!vid || vid.readyState < 2) {
+    if (!vid || !webcamActive || vid.readyState < 2) {
       pushToast({
-        title: 'No active video frame ready',
-        description: 'Select an active camera stream before capturing a frame.',
+        title: 'No active camera stream',
+        description: 'Connect a live camera or YOLOv8 stream before capturing a frame.',
         variant: 'warning',
       });
       return;
@@ -263,7 +260,7 @@ export const LiveInvestigationPage: React.FC = () => {
 
           <button
             type="button"
-            disabled={capturing || selectedCam.streamType === 'custom'}
+            disabled={capturing || !webcamActive}
             onClick={() => void handleCaptureAndInspect()}
             className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#111111] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:opacity-45"
           >
@@ -334,32 +331,15 @@ export const LiveInvestigationPage: React.FC = () => {
                       {cam.id} · {cam.name}
                     </span>
                     <span className="rounded bg-[#FAFAF8] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5C5F66]">
-                      {cam.streamType.toUpperCase()}
+                      {cam.streamType === 'webcam' ? 'LOCAL CAM' : 'YOLOV8 STREAM'}
                     </span>
                   </div>
-                  <div className="relative aspect-video bg-[#111111]">
-                    {cam.streamType === 'video' && cam.defaultSrc ? (
-                      <video
-                        src={
-                          cam.defaultSrc.startsWith('/media/')
-                            ? resolveMediaUrl(cam.defaultSrc)
-                            : cam.defaultSrc
-                        }
-                        autoPlay
-                        loop
-                        muted
-                        playsInline
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full flex-col items-center justify-center p-4 text-center text-white/75">
-                        <Video className="h-7 w-7 text-[#E4FF97]" aria-hidden="true" />
-                        <p className="mt-2 text-xs font-semibold text-white">{cam.statusLabel}</p>
-                        <p className="mt-1 text-[11px] text-white/60">
-                          Click to focus &amp; configure stream
-                        </p>
-                      </div>
-                    )}
+                  <div className="flex aspect-video flex-col items-center justify-center bg-[#111111] p-4 text-center text-white/75">
+                    <Video className="h-7 w-7 text-[#E4FF97]" aria-hidden="true" />
+                    <p className="mt-2 text-xs font-semibold text-white">{cam.statusLabel}</p>
+                    <p className="mt-1 text-[11px] text-white/60">
+                      Click to focus &amp; connect live feed
+                    </p>
                   </div>
                 </div>
               ))}
@@ -377,9 +357,7 @@ export const LiveInvestigationPage: React.FC = () => {
                 <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E0] bg-[#FAFAF8] px-2.5 py-1 font-mono text-xs font-semibold text-[#111111]">
                   <span
                     className={`h-2 w-2 rounded-full ${
-                      selectedCam.streamType === 'video' || webcamActive
-                        ? 'bg-[#0E7A4B]'
-                        : 'bg-[#92580A]'
+                      webcamActive ? 'bg-[#0E7A4B]' : 'bg-[#92580A]'
                     }`}
                     aria-hidden="true"
                   />
@@ -392,24 +370,6 @@ export const LiveInvestigationPage: React.FC = () => {
               </div>
 
               <div className="relative aspect-video w-full bg-[#111111]">
-                {selectedCam.streamType === 'video' && selectedCam.defaultSrc && (
-                  <video
-                    ref={videoRef}
-                    key={selectedCam.id}
-                    src={
-                      selectedCam.defaultSrc.startsWith('/media/')
-                        ? resolveMediaUrl(selectedCam.defaultSrc)
-                        : selectedCam.defaultSrc
-                    }
-                    autoPlay
-                    loop
-                    muted
-                    controls
-                    playsInline
-                    className="h-full w-full object-cover"
-                  />
-                )}
-
                 {selectedCam.streamType === 'webcam' && (
                   <>
                     <video
@@ -426,8 +386,8 @@ export const LiveInvestigationPage: React.FC = () => {
                           {webcamError || 'Waiting for browser camera permission...'}
                         </p>
                         <p className="mt-1 max-w-md text-xs text-white/70">
-                          Allow camera access in Chrome or switch to CAM-01 / CAM-02 to inspect
-                          highway road feeds.
+                          Allow camera access in Chrome for live local pothole frame capture, or
+                          select a remote YOLOv8 camera node above.
                         </p>
                       </div>
                     )}
@@ -441,8 +401,8 @@ export const LiveInvestigationPage: React.FC = () => {
                       Awaiting YOLOv8 Live Backend Stream
                     </h3>
                     <p className="mt-1.5 max-w-md text-xs text-white/75">
-                      Connect your backend YOLOv8 RTSP/WebSocket stream endpoint below to render
-                      continuous real-time pothole bounding boxes over live road CCTV feeds.
+                      Connect your backend YOLOv8 RTSP/WebSocket stream endpoint on the right to
+                      render live pothole &amp; fracture bounding boxes over road camera feeds.
                     </p>
                     <p className="mt-3 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 font-mono text-xs text-[#E4FF97]">
                       Endpoint: {yoloEndpoint}
@@ -501,7 +461,7 @@ export const LiveInvestigationPage: React.FC = () => {
                   alt="Annotated captured live road frame"
                   className="h-48 w-full rounded-lg border border-[#E4E4E0] bg-[#141414] object-cover"
                 />
-                <div className="space-y-2 overflow-y-auto max-h-48">
+                <div className="max-h-48 space-y-2 overflow-y-auto">
                   {lastInspection.detections.length === 0 ? (
                     <p className="text-xs text-[#5C5F66]">
                       No road potholes or cracks exceeded the confidence threshold on this frame.
@@ -530,7 +490,7 @@ export const LiveInvestigationPage: React.FC = () => {
 
         {/* Right: YOLOv8 Hook Config & Capture Log */}
         <aside className="space-y-5 xl:col-span-4">
-          <div className="rounded-xl border border-[#E4E4E0] bg-white p-5 space-y-4">
+          <div className="space-y-4 rounded-xl border border-[#E4E4E0] bg-white p-5">
             <h2 className="flex items-center gap-2 text-xl font-bold text-[#111111]">
               <SlidersHorizontal className="h-4.5 w-4.5 text-[#0D99FF]" aria-hidden="true" />
               YOLOv8 Live Stream Config
@@ -586,9 +546,9 @@ export const LiveInvestigationPage: React.FC = () => {
             <div className="rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] p-3 text-xs text-[#5C5F66]">
               <p className="font-semibold text-[#111111]">Backend Integration Status</p>
               <p className="mt-1">
-                Ready for backend YOLOv8 live stream hook. Use{' '}
-                <strong className="text-[#111111]">Capture &amp; Inspect Frame</strong> anytime to
-                evaluate the current video frame via <code className="font-mono">/api/detect</code>.
+                Ready for backend YOLOv8 live stream hook. Connect a local USB/webcam feed to
+                capture live frames via <code className="font-mono">/api/detect</code>, or attach
+                your backend WebSocket stream.
               </p>
             </div>
           </div>

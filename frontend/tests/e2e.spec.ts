@@ -233,16 +233,22 @@ test.describe('RAAHRAKSHAK UI & Functional Verification', () => {
     await expect(page.getByText('Core Platform Capabilities')).toBeVisible();
     await expect(page.getByText('Ready to inspect your road network?')).toBeVisible();
 
-    // Live Investigation tab & camera switching
-    await page.goto('/live', { waitUntil: 'networkidle' });
+    // Live Investigation tab: no canned videos, camera & YOLOv8 stream controls work
+    await page.goto('/live', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('YOLOv8 Stream Ready')).toBeVisible();
+    await expect(page.locator('video[src*="intro-highway"]')).toHaveCount(0);
+    await expect(page.locator('video[src*="sample-highway-dashcam"]')).toHaveCount(0);
+    await page.getByRole('button', { name: /CAM-02/i }).click();
+    await expect(page.getByText('Awaiting YOLOv8 Live Backend Stream')).toBeVisible();
     await page.getByRole('button', { name: /Camera Grid/i }).click();
     await page.getByRole('button', { name: /Focus View/i }).click();
 
-    // 360 Road View tab & sector navigation
-    await page.goto('/360', { waitUntil: 'networkidle' });
-    await expect(page.getByText('360° Condition Sectors')).toBeVisible();
+    // 360 Road View tab: Google Maps Street View iframe + defect logger
+    await page.goto('/360', { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('iframe[src*="maps.google.com/maps"]')).toBeVisible();
     await page.getByRole('button', { name: 'E', exact: true }).click();
-    await expect(page.getByText('90° Heading')).toBeVisible();
+    await expect(page.getByText(/90° Heading/)).toBeVisible();
+    await page.getByRole('button', { name: /Record Defect/i }).click();
+    await expect(page.getByText('OBS-02 · Pothole')).toBeVisible();
   });
 });
