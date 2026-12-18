@@ -36,6 +36,15 @@ except Exception:  # pragma: no cover - exercised only when the runtime is absen
     ultralytics = None  # type: ignore[assignment]
     YOLO = None  # type: ignore[assignment]
 
+try:  # Lightweight CPU fallback used in memory-constrained cloud deployments (Render Free).
+    import onnxruntime as ort
+except Exception:  # pragma: no cover
+    ort = None  # type: ignore[assignment]
+
+_ONNX_MODEL_PATH = BASE_DIR / "ml" / "onnx" / "best.onnx"
+_ONNX_CLASS_NAMES: dict[int, str] = {0: "D00", 1: "D10", 2: "D20", 3: "D40"}
+_onnx_session: Optional[Any] = None
+
 logger = logging.getLogger("ps08.model")
 
 CLASS_LABELS: dict[str, str] = {
@@ -80,11 +89,22 @@ def get_inference_device() -> str:
     return "cpu"
 
 
+def _use_onnx_backend() -> bool:
+    """Return True when PyTorch/YOLO is absent (cloud slim runtime) or MODEL_PATH points to ONNX."""
+    settings = get_settings()
+    if ort is None or not _ONNX_MODEL_PATH.is_file():
+        return False
+    if settings.model_path.suffix.lower() == ".onnx":
+        return True
+    return YOLO is None
+
+
 def get_ai_status() -> dict[str, Any]:
     """Return safe, non-sensitive AI runtime and model availability diagnostics."""
     settings = get_settings()
     checkpoint = settings.model_path
     checkpoint_present = checkpoint.is_file()
+    onnx_present = _ONNX_MODEL_PATH.is_file()
     cuda_available = False
     gpu_name: Optional[str] = None
     torch_version = getattr(torch, "__version__", "unavailable") if torch is not None else "unavailable"
@@ -92,6 +112,9 @@ def get_ai_status() -> dict[str, Any]:
         getattr(ultralytics, "__version__", "unavailable")
         if ultralytics is not None
         else "unavailable"
+    )
+    onnxruntime_version = (
+        getattr(ort, "__version__", "unavailable") if ort is not None else "unavailable"
     )
     if torch is not None:
         try:
@@ -102,20 +125,25 @@ def get_ai_status() -> dict[str, Any]:
             cuda_available = False
 
     device = get_inference_device()
-    model_loaded = _model is not None
+    model_loaded = _model is not None or _onnx_session is not None
     supported_classes = list(CLASS_LABELS.keys())
     error_message: Optional[str] = None
+    backend_engine = "pytorch"
 
-    if YOLO is None:
-        available = False
-        error_message = "YOLO runtime package is unavailable."
-    elif not checkpoint_present:
-        available = False
-        error_message = "Detection model checkpoint is not installed."
-    else:
+    if _use_onnx_backend():
+        available = True
+        backend_engine = "onnxruntime"
+        device = "cpu"
+    elif YOLO is not None and checkpoint_present:
         available = True
         if _model is not None and isinstance(getattr(_model, "names", None), dict):
             supported_classes = [str(v) for v in _model.names.values()]
+    elif YOLO is None and ort is None:
+        available = False
+        error_message = "YOLO runtime package is unavailable."
+    else:
+        available = False
+        error_message = "Detection model checkpoint is not installed."
 
     return {
         "available": available,
@@ -124,12 +152,14 @@ def get_ai_status() -> dict[str, Any]:
         "model_name": settings.AI_MODEL_NAME,
         "architecture": settings.AI_MODEL_ARCHITECTURE,
         "model_version": settings.MODEL_VERSION,
-        "checkpoint_present": checkpoint_present,
+        "checkpoint_present": checkpoint_present or _use_onnx_backend(),
+        "inference_engine": backend_engine,
         "device": device,
         "cuda_available": cuda_available,
         "gpu_name": gpu_name,
         "torch_version": torch_version,
         "ultralytics_version": ultralytics_version,
+        "onnxruntime_version": onnxruntime_version,
         "supported_classes": supported_classes,
         "class_labels": dict(CLASS_LABELS),
         "default_confidence_threshold": settings.CONF_THRESHOLD,
@@ -209,9 +239,106 @@ def annotate_frame(frame: np.ndarray, detections: list[dict[str, Any]]) -> np.nd
 
 def reset_model_cache() -> None:
     """Clear the cached model instance (useful in tests)."""
-    global _model
+    global _model, _onnx_session
     with _model_lock:
         _model = None
+        _onnx_session = None
+
+
+def _get_onnx_session() -> Any:
+    """Load and cache the lightweight ONNX Runtime CPU session once."""
+    global _onnx_session
+    if _onnx_session is not None:
+        return _onnx_session
+    with _model_lock:
+        if _onnx_session is not None:
+            return _onnx_session
+        if ort is None or not _ONNX_MODEL_PATH.is_file():
+            raise ModelError("ONNX detection model is unavailable.")
+        try:
+            sess_opts = ort.SessionOptions()
+            sess_opts.intra_op_num_threads = 2
+            sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            _onnx_session = ort.InferenceSession(
+                str(_ONNX_MODEL_PATH),
+                sess_options=sess_opts,
+                providers=["CPUExecutionProvider"],
+            )
+        except Exception as exc:
+            logger.error("ONNX model failed to load (%s).", type(exc).__name__)
+            raise ModelError("ONNX detection model could not be loaded.") from exc
+        return _onnx_session
+
+
+def _predict_onnx(frame: np.ndarray, threshold: float, imgsz: int = 640) -> list[dict]:
+    """Run YOLO11n inference via ONNX Runtime CPU with exact Ultralytics letterbox + NMS."""
+    height, width = frame.shape[:2]
+    sess = _get_onnx_session()
+    size = int(imgsz)
+    ratio = min(size / float(height), size / float(width))
+    nh, nw = int(round(height * ratio)), int(round(width * ratio))
+    resized = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
+    dw, dh = (size - nw) / 2.0, (size - nh) / 2.0
+    top, bottom = int(round(dh - 0.1)), int(round(dh + 0.1))
+    left, right = int(round(dw - 0.1)), int(round(dw + 0.1))
+    padded = cv2.copyMakeBorder(
+        resized, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(114, 114, 114)
+    )
+    blob = padded[:, :, ::-1].transpose(2, 0, 1).astype(np.float32) / 255.0
+    blob = np.expand_dims(blob, axis=0)
+
+    try:
+        input_name = sess.get_inputs()[0].name
+        output = sess.run(None, {input_name: blob})[0]
+    except Exception as exc:
+        logger.error("ONNX inference failed (%s).", type(exc).__name__)
+        raise ModelError("Detection model failed while processing a frame.") from exc
+
+    preds = np.squeeze(output, axis=0).T  # (N, 4 + num_classes)
+    if preds.ndim != 2 or preds.shape[1] < 5:
+        return []
+    boxes_cxcywh = preds[:, :4]
+    scores = preds[:, 4:]
+    cls_ids = np.argmax(scores, axis=1)
+    confs = scores[np.arange(len(scores)), cls_ids]
+    keep_mask = confs >= threshold
+    if not np.any(keep_mask):
+        return []
+
+    boxes_cxcywh = boxes_cxcywh[keep_mask]
+    confs = confs[keep_mask]
+    cls_ids = cls_ids[keep_mask]
+
+    bx = boxes_cxcywh[:, 0] - boxes_cxcywh[:, 2] / 2.0
+    by = boxes_cxcywh[:, 1] - boxes_cxcywh[:, 3] / 2.0
+    bw = boxes_cxcywh[:, 2]
+    bh = boxes_cxcywh[:, 3]
+    nms_boxes = np.stack([bx, by, bw, bh], axis=1).tolist()
+    kept = cv2.dnn.NMSBoxes(nms_boxes, confs.tolist(), float(threshold), 0.45)
+    if len(kept) == 0:
+        return []
+
+    detections: list[dict] = []
+    for idx in np.array(kept).flatten():
+        cid = int(cls_ids[idx])
+        conf = min(1.0, max(0.0, float(confs[idx])))
+        x1 = min(max((float(bx[idx]) - dw) / ratio, 0.0), float(width))
+        y1 = min(max((float(by[idx]) - dh) / ratio, 0.0), float(height))
+        x2 = min(max((float(bx[idx] + bw[idx]) - dw) / ratio, 0.0), float(width))
+        y2 = min(max((float(by[idx] + bh[idx]) - dh) / ratio, 0.0), float(height))
+        if x2 <= x1 or y2 <= y1:
+            continue
+        detections.append(
+            {
+                "class_code": _ONNX_CLASS_NAMES.get(cid, str(cid)),
+                "confidence": conf,
+                "x1": x1,
+                "y1": y1,
+                "x2": x2,
+                "y2": y2,
+            }
+        )
+    return detections
 
 
 def get_model() -> Any:
@@ -275,7 +402,6 @@ def predict(
     Boxes are clamped to the frame bounds. Inference failures raise ModelError.
     """
     settings = get_settings()
-    model = get_model()
     threshold = (
         settings.CONF_THRESHOLD
         if conf_threshold is None
@@ -285,6 +411,11 @@ def predict(
     height, width = frame.shape[:2]
     if height <= 0 or width <= 0:
         raise ModelError("Detection model could not process an empty frame.")
+
+    if _use_onnx_backend():
+        return _predict_onnx(frame, threshold, settings.INFERENCE_IMGSZ)
+
+    model = get_model()
 
     try:
         predict_kwargs: dict[str, Any] = {
