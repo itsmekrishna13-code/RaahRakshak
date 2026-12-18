@@ -34,7 +34,18 @@ import type { DashboardResponse, MapMarker } from '../types/api';
 import { formatDateTime, formatPercent, formatRelativeTime, SEVERITY_META } from '../utils/format';
 
 export const DashboardPage: React.FC = () => {
-  const { backendOnline, refreshHealth, settings } = useApp();
+  const { backendOnline, refreshHealth, settings, theme } = useApp();
+  const isDark = theme === 'dark';
+  const chartGrid = isDark ? 'rgba(148,163,184,0.16)' : '#E4E4E0';
+  const chartAxisTick = isDark ? '#9BA8BC' : '#5C5F66';
+  const chartCategoryTick = isDark ? '#E8F0FA' : '#111111';
+  const chartTooltipStyle = {
+    backgroundColor: isDark ? '#172235' : '#FFFFFF',
+    borderColor: isDark ? 'rgba(148,163,184,0.28)' : '#E4E4E0',
+    borderRadius: 8,
+    color: isDark ? '#E8F0FA' : '#111111',
+    fontSize: 12,
+  };
   const navigate = useNavigate();
 
   const [data, setData] = useState<DashboardResponse | null>(null);
@@ -389,30 +400,30 @@ export const DashboardPage: React.FC = () => {
                 layout="vertical"
                 margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E0" horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGrid} horizontal={false} />
                 <XAxis
                   type="number"
-                  tick={{ fill: '#5C5F66', fontSize: 11 }}
-                  axisLine={{ stroke: '#E4E4E0' }}
+                  tick={{ fill: chartAxisTick, fontSize: 11 }}
+                  axisLine={{ stroke: chartGrid }}
                 />
                 <YAxis
                   type="category"
                   dataKey="category"
                   width={132}
-                  tick={{ fill: '#111111', fontSize: 11 }}
-                  axisLine={{ stroke: '#E4E4E0' }}
+                  tick={{ fill: chartCategoryTick, fontSize: 11 }}
+                  axisLine={{ stroke: chartGrid }}
                 />
                 <Tooltip
-                  cursor={{ fill: 'rgba(13, 153, 255, 0.07)' }}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E4E4E0',
-                    borderRadius: 8,
-                    color: '#111111',
-                    fontSize: 12,
-                  }}
+                  cursor={{ fill: 'rgba(40, 184, 255, 0.08)' }}
+                  contentStyle={chartTooltipStyle}
                 />
-                <Bar dataKey="count" name="Detections" fill="#111111" radius={[0, 4, 4, 0]} barSize={18} />
+                <Bar
+                  dataKey="count"
+                  name="Detections"
+                  fill={isDark ? '#28B8FF' : '#111111'}
+                  radius={[0, 4, 4, 0]}
+                  barSize={18}
+                />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -440,7 +451,7 @@ export const DashboardPage: React.FC = () => {
                     innerRadius={52}
                     outerRadius={82}
                     paddingAngle={2}
-                    stroke="#FFFFFF"
+                    stroke={isDark ? '#111A29' : '#FFFFFF'}
                     strokeWidth={2}
                   >
                     {data.severity_distribution.map((entry) => (
@@ -450,15 +461,7 @@ export const DashboardPage: React.FC = () => {
                       />
                     ))}
                   </Pie>
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: '#FFFFFF',
-                      borderColor: '#E4E4E0',
-                      borderRadius: 8,
-                      color: '#111111',
-                      fontSize: 12,
-                    }}
-                  />
+                  <Tooltip contentStyle={chartTooltipStyle} />
                 </PieChart>
               </ResponsiveContainer>
             </div>

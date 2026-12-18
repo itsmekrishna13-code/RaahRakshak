@@ -154,6 +154,191 @@
   border-color: #111111 !important;
 }
 
+html.dark.hc-grid .surface-card {
+  border-color: #38bdf8 !important;
+}
+
+/* ============================================================
+   Dark / White Theme Switching (Light font on Dark, Dark font on White)
+   ============================================================ */
+html.dark body {
+  background-color: #0b111b;
+  color: #e8f0fa;
+}
+
+html.dark ::-webkit-scrollbar-track {
+  background: #0f1726;
+}
+
+html.dark ::-webkit-scrollbar-thumb {
+  background: #27364f;
+}
+
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #3a5073;
+}
+
+/* Core surfaces inside authenticated workspace */
+html.dark .app-theme-shell {
+  background-color: #0b111b !important;
+  color: #e8f0fa !important;
+}
+
+html.dark .app-theme-shell .bg-white,
+html.dark .app-theme-shell .bg-white\/95 {
+  background-color: #111a29 !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#F7F7F5\] {
+  background-color: #0b111b !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#FAFAF8\] {
+  background-color: #172235 !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#ECECE8\] {
+  background-color: #1f2d43 !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#111111\] {
+  background-color: #28b8ff !important;
+  color: #080d17 !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#111111\] svg {
+  color: #080d17 !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#111111\]:hover,
+html.dark .app-theme-shell .hover\:bg-\[\#2A2A2A\]:hover {
+  background-color: #52c8ff !important;
+}
+
+html.dark .app-theme-shell .hover\:bg-\[\#F7F7F5\]:hover,
+html.dark .app-theme-shell .hover\:bg-\[\#FAFAF8\]:hover,
+html.dark .app-theme-shell .hover\:bg-white:hover {
+  background-color: #1d2b42 !important;
+}
+
+/* Light typography on Dark theme */
+html.dark .app-theme-shell .text-\[\#111111\] {
+  color: #e8f0fa !important;
+}
+
+html.dark .app-theme-shell .text-\[\#5C5F66\],
+html.dark .app-theme-shell .text-\[\#4B4E54\] {
+  color: #9ba8bc !important;
+}
+
+html.dark .app-theme-shell .hover\:text-\[\#111111\]:hover {
+  color: #ffffff !important;
+}
+
+html.dark .app-theme-shell .placeholder\:text-\[\#5C5F66\]\/75::placeholder {
+  color: #8d9bb0 !important;
+}
+
+/* Keep dark ink on lime-highlight (#E4FF97) pills & active nav tabs in dark mode */
+html.dark .app-theme-shell .bg-\[\#E4FF97\],
+html.dark .app-theme-shell .bg-\[\#E4FF97\]\/45,
+html.dark .app-theme-shell .bg-\[\#E4FF97\]\/40,
+html.dark .app-theme-shell .bg-\[\#E4FF97\]\/35 {
+  background-color: #e4ff97 !important;
+  color: #111111 !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#E4FF97\] *,
+html.dark .app-theme-shell .bg-\[\#E4FF97\]\/45 *,
+html.dark .app-theme-shell .bg-\[\#E4FF97\]\/40 *,
+html.dark .app-theme-shell .bg-\[\#E4FF97\]\/35 * {
+  color: #111111 !important;
+}
+
+/* Borders in Dark mode */
+html.dark .app-theme-shell .border-\[\#E4E4E0\],
+html.dark .app-theme-shell .border-\[\#D6D6D0\] {
+  border-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+html.dark .app-theme-shell .border-\[\#111111\],
+html.dark .app-theme-shell .hover\:border-\[\#111111\]:hover,
+html.dark .app-theme-shell .focus\:border-\[\#111111\]:focus {
+  border-color: #28b8ff !important;
+}
+
+/* Semantic danger / logout / alert pill contrast in Dark mode */
+html.dark .app-theme-shell .bg-\[\#FFF1F3\] {
+  background-color: rgba(255, 82, 99, 0.14) !important;
+}
+
+html.dark .app-theme-shell .hover\:bg-\[\#FFE4E8\]:hover {
+  background-color: rgba(255, 82, 99, 0.22) !important;
+}
+
+html.dark .app-theme-shell .border-\[\#FECAD0\] {
+  border-color: rgba(255, 82, 99, 0.38) !important;
+}
+
+html.dark .app-theme-shell .text-\[\#C01F32\] {
+  color: #ff6b7a !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#ECFDF3\] {
+  background-color: rgba(53, 201, 138, 0.14) !important;
+}
+
+html.dark .app-theme-shell .border-\[\#A6F4C5\] {
+  border-color: rgba(53, 201, 138, 0.36) !important;
+}
+
+html.dark .app-theme-shell .text-\[\#0E7A4B\] {
+  color: #35c98a !important;
+}
+
+html.dark .app-theme-shell .bg-\[\#F0F9FF\] {
+  background-color: rgba(40, 184, 255, 0.14) !important;
+}
+
+html.dark .app-theme-shell .border-\[\#BAE6FD\] {
+  border-color: rgba(40, 184, 255, 0.36) !important;
+}
+
+html.dark .app-theme-shell .text-\[\#0369A1\],
+html.dark .app-theme-shell .text-\[\#0D99FF\] {
+  color: #38bdf8 !important;
+}
+
+/* Form inputs & native selects in dark mode */
+html.dark .app-theme-shell input,
+html.dark .app-theme-shell select,
+html.dark .app-theme-shell textarea {
+  color: #e8f0fa;
+}
+
+html.dark .app-theme-shell select option {
+  background-color: #111a29;
+  color: #e8f0fa;
+}
+
+/* Dark mode Leaflet tile & attribution adaptation */
+html.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92);
+}
+
+html.dark .leaflet-container {
+  background: #0b111b;
+}
+
+html.dark .leaflet-control-attribution {
+  background: rgba(17, 26, 41, 0.88) !important;
+  color: #9ba8bc !important;
+}
+
+html.dark .leaflet-control-attribution a {
+  color: #38bdf8 !important;
+}
+
 /* Respect prefers-reduced-motion AND user settings toggle */
 @media (prefers-reduced-motion: reduce) {
   .animate-page-enter,
@@ -205,11 +390,33 @@
   color: #5c5f66 !important;
 }
 
-/* Print-friendly Reports stylesheet */
+/* Print-friendly Reports stylesheet — preserve rich colors & repeating colorful taskbar */
+@page {
+  size: A4 portrait;
+  margin: 8mm 8mm 10mm 8mm;
+}
+
 @media print {
+  *,
+  *::before,
+  *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+  html,
   body {
     background: #ffffff !important;
     color: #111111 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  /* When printing the Detailed Report modal, completely hide the underlying app (#root) */
+  body.printing-detail-report #root {
+    display: none !important;
+  }
+  body.printing-detail-report .report-list-print-wrap {
+    display: none !important;
   }
   .no-print {
     display: none !important;
@@ -217,9 +424,68 @@
   .print-only {
     display: block !important;
   }
+  .print-drawer-backdrop {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    backdrop-filter: none !important;
+    display: block !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
   .print-surface {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
     background: #ffffff !important;
     color: #111111 !important;
-    border-color: #d4d4d0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  /* Repeating colorful top taskbar on EVERY PDF page via outer table thead */
+  table.print-page-frame {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    border: none !important;
+  }
+  table.print-page-frame > thead {
+    display: table-header-group !important;
+  }
+  table.print-page-frame > tfoot {
+    display: table-footer-group !important;
+  }
+  table.print-page-frame > tbody > tr > td {
+    padding: 0 !important;
+    border: none !important;
+    vertical-align: top !important;
+  }
+  /* Prevent expense ledger Grand Total from repeating on every page break */
+  table.ledger-table > tfoot {
+    display: table-row-group !important;
+  }
+  table.ledger-table > thead {
+    display: table-header-group !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+  /* Force dark text inside light print cards even when app is in dark mode */
+  .app-theme-shell.print-drawer-backdrop .bg-white,
+  .app-theme-shell.print-drawer-backdrop .bg-\[\#FAFAF8\],
+  .app-theme-shell.print-drawer-backdrop .bg-\[\#F8FAFC\] {
+    background-color: #ffffff !important;
+    color: #111827 !important;
+  }
+  .app-theme-shell.print-drawer-backdrop .text-\[\#111111\] {
+    color: #111827 !important;
+  }
+  .app-theme-shell.print-drawer-backdrop .text-\[\#5C5F66\] {
+    color: #475569 !important;
   }
 }

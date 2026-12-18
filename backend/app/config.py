@@ -29,14 +29,21 @@ class Settings(BaseSettings):
     # --- Model ---
     MODEL_PATH: str = "ml/weights/best.pt"
     MODEL_VERSION: str = "prototype"
+    AI_MODEL_NAME: str = "Solenvo/yolo11n-rdd2022"
+    AI_MODEL_ARCHITECTURE: str = "YOLO11n"
+    YOLO_DEVICE: str = "auto"
     CONF_THRESHOLD: float = 0.25
     INFERENCE_IMGSZ: int = 640
 
-    # --- Video processing ---
+    # --- Video & image processing ---
     SAMPLING_FPS: float = 5.0
     MAX_UPLOAD_MB: float = 200.0
+    MAX_IMAGE_MB: float = 20.0
+    MAX_VIDEO_MB: float = 200.0
     MAX_DURATION_S: float = 300.0
     ALLOWED_EXTENSIONS: str = ".mp4,.avi,.mov,.mkv"
+    ALLOWED_IMAGE_EXTENSIONS: str = ".jpg,.jpeg,.png,.webp"
+    ALLOWED_VIDEO_EXTENSIONS: str = ".mp4,.avi,.mov,.mkv,.webm"
 
     # --- Scoring / priority (provisional) ---
     CLASS_WEIGHTS: str = "D40:3.0,D20:2.0,D00:1.0,D10:1.0"
@@ -72,6 +79,24 @@ class Settings(BaseSettings):
         ]
 
     @property
+    def allowed_image_extensions(self) -> list[str]:
+        """Allow-list of lowercase image extensions for /api/detect/image."""
+        return [
+            ext.strip().lower()
+            for ext in self.ALLOWED_IMAGE_EXTENSIONS.split(",")
+            if ext.strip()
+        ]
+
+    @property
+    def allowed_video_extensions(self) -> list[str]:
+        """Allow-list of lowercase video extensions for /api/detect/video."""
+        return [
+            ext.strip().lower()
+            for ext in self.ALLOWED_VIDEO_EXTENSIONS.split(",")
+            if ext.strip()
+        ]
+
+    @property
     def class_weights(self) -> dict[str, float]:
         """Mapping of class code to scoring weight, e.g. {'D40': 3.0}."""
         weights: dict[str, float] = {}
@@ -91,6 +116,14 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return int(self.MAX_UPLOAD_MB * 1024 * 1024)
+
+    @property
+    def max_image_bytes(self) -> int:
+        return int(self.MAX_IMAGE_MB * 1024 * 1024)
+
+    @property
+    def max_video_bytes(self) -> int:
+        return int(self.MAX_VIDEO_MB * 1024 * 1024)
 
     @property
     def model_path(self) -> Path:

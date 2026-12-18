@@ -39,13 +39,19 @@ import type {
 import { formatBytes, formatPercent, SEVERITY_META } from '../utils/format';
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/quicktime']);
-const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov'];
+const ALLOWED_VIDEO_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-msvideo',
+  'video/x-matroska',
+]);
+const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov', '.avi', '.mkv'];
 
 type CompareMode = 'annotated' | 'original' | 'side-by-side' | 'split';
 
 export const StudioPage: React.FC = () => {
-  const { backendOnline, health, settings, refreshHealth, refreshNotifications, pushToast } =
+  const { backendOnline, health, aiStatus, settings, refreshHealth, refreshNotifications, pushToast } =
     useApp();
   const navigate = useNavigate();
 
@@ -89,6 +95,7 @@ export const StudioPage: React.FC = () => {
   const [selectedDetectionId, setSelectedDetectionId] = useState<string | null>(null);
 
   const [selectedFrame, setSelectedFrame] = useState<VideoFrameResult | null>(null);
+  const [videoCurrentSec, setVideoCurrentSec] = useState<number>(0);
   const [videoPlaybackMode, setVideoPlaybackMode] = useState<'original' | 'annotated'>('annotated');
 
   useEffect(() => {
@@ -133,11 +140,11 @@ export const StudioPage: React.FC = () => {
         ['.jpg', '.jpeg', '.png', '.webp'].some((e) => lowerName.endsWith(e));
       const isVideo =
         ALLOWED_VIDEO_TYPES.has(candidate.type) ||
-        ['.mp4', '.webm', '.mov'].some((e) => lowerName.endsWith(e));
+        ['.mp4', '.webm', '.mov', '.avi', '.mkv'].some((e) => lowerName.endsWith(e));
 
       if (!extValid || (!isImage && !isVideo)) {
         setValidationError(
-          `Unsupported file "${candidate.name}". Upload JPG, PNG, WebP images or MP4, WebM, MOV videos.`
+          `Unsupported file "${candidate.name}". Upload JPG, PNG, WebP images or MP4, WebM, MOV, AVI, MKV videos.`
         );
         return;
       }
@@ -201,7 +208,9 @@ export const StudioPage: React.FC = () => {
           ? sample.filename.endsWith('.webm')
             ? 'video/webm'
             : 'video/mp4'
-          : 'image/png';
+          : sample.filename.endsWith('.jpg') || sample.filename.endsWith('.jpeg')
+            ? 'image/jpeg'
+            : 'image/png';
       const sampleFile = new File([blob], sample.filename, { type: mime });
       validateAndSelectFile(sampleFile);
       pushToast({ title: `Loaded sample: ${sample.title}`, variant: 'info' });
@@ -324,21 +333,24 @@ export const StudioPage: React.FC = () => {
   };
 
   const handleDownloadAnnotated = async () => {
-    if (!result?.annotated_url) return;
+    const mediaTarget = result?.annotated_video_url || result?.annotated_url;
+    if (!result || !mediaTarget) return;
     try {
-      const url = resolveMediaUrl(result.annotated_url);
+      const url = resolveMediaUrl(mediaTarget);
       const resp = await fetch(url);
       const blob = await resp.blob();
       const objUrl = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = objUrl;
-      link.download = `${result.detection_id}_annotated.png`;
+      link.download = result.annotated_video_url
+        ? `${result.detection_id}_annotated.mp4`
+        : `${result.detection_id}_annotated.png`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       URL.revokeObjectURL(objUrl);
     } catch {
-      pushToast({ title: 'Unable to download annotated image', variant: 'error' });
+      pushToast({ title: 'Unable to download annotated media', variant: 'error' });
     }
   };
 
@@ -349,16 +361,50 @@ export const StudioPage: React.FC = () => {
     }
   };
 
+  const liveFrameDetections = useMemo(() => {
+    if (!result || result.media_type !== 'video') return [];
+    const windowSec = 0.25;
+    const atTime = (result.detections || []).filter(
+      (d) =>
+        typeof d.timestamp_sec === 'number' &&
+        Math.abs(d.timestamp_sec - videoCurrentSec) <= windowSec
+    );
+    if (atTime.length > 0) return atTime;
+    return selectedFrame?.detections ?? [];
+  }, [result, selectedFrame, videoCurrentSec]);
+
   const activeDetections = useMemo(() => {
     if (!result) return [];
-    if (result.media_type === 'video' && selectedFrame) {
-      return selectedFrame.detections;
+    if (result.media_type === 'video') {
+      return liveFrameDetections.length > 0 ? liveFrameDetections : result.detections.slice(0, 50);
     }
     return result.detections;
-  }, [result, selectedFrame]);
+  }, [result, liveFrameDetections]);
+
+  const handleVideoTimeUpdate = () => {
+    const vid = videoRef.current;
+    if (!vid || !result) return;
+    const cur = vid.currentTime;
+    setVideoCurrentSec(cur);
+    if (result.frames && result.frames.length > 0) {
+      let nearest = result.frames[0];
+      let bestDiff = Math.abs(nearest.timestamp_sec - cur);
+      for (const f of result.frames) {
+        const diff = Math.abs(f.timestamp_sec - cur);
+        if (diff < bestDiff) {
+          nearest = f;
+          bestDiff = diff;
+        }
+      }
+      if (nearest.frame_index !== selectedFrame?.frame_index) {
+        setSelectedFrame(nearest);
+      }
+    }
+  };
 
   const jumpVideoToFrame = (frame: VideoFrameResult) => {
     setSelectedFrame(frame);
+    setVideoCurrentSec(frame.timestamp_sec);
     if (videoRef.current) {
       videoRef.current.currentTime = frame.timestamp_sec;
     }
@@ -369,13 +415,26 @@ export const StudioPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col gap-3 border-b border-[#E4E4E0] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-3xl font-bold tracking-tight text-[#111111]">
               AI Detection Studio
             </h1>
-            {health?.model.name && (
+            {(aiStatus?.model_name || health?.model.name) && (
               <span className="rounded-md bg-[#E4FF97] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#111111]">
-                {health.model.name}
+                {aiStatus?.model_name || health?.model.name}
+              </span>
+            )}
+            {aiStatus && (
+              <span
+                className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                  aiStatus.available
+                    ? 'border-[#A6F4C5] bg-[#ECFDF3] text-[#0E7A4B]'
+                    : 'border-[#FECAD0] bg-[#FFF1F3] text-[#C01F32]'
+                }`}
+              >
+                {aiStatus.available
+                  ? `${aiStatus.architecture} · ${aiStatus.device.toUpperCase()}${aiStatus.gpu_name ? ` (${aiStatus.gpu_name})` : ''}`
+                  : 'Model Unavailable'}
               </span>
             )}
           </div>
@@ -420,12 +479,13 @@ export const StudioPage: React.FC = () => {
       </div>
 
       {/* Offline Warning / API Unavailable State */}
-      {(!backendOnline || apiDown) && (
+      {(!backendOnline || apiDown || (aiStatus !== null && !aiStatus.available)) && (
         <ApiUnavailableState
           title="AI Inference Service Unavailable"
           message={
             apiError ||
-            'Cannot reach the RAAHRAKSHAK inference endpoint (/api/detect). No simulated results will be shown. Start the backend server and retry.'
+            aiStatus?.error ||
+            'Cannot reach the RAAHRAKSHAK YOLO inference endpoint (/api/detect/image, /api/detect/video). No simulated results will be shown. Start the backend server and retry.'
           }
           onRetry={() => {
             setApiDown(false);
@@ -465,7 +525,7 @@ export const StudioPage: React.FC = () => {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov"
+              accept=".jpg,.jpeg,.png,.webp,.mp4,.webm,.mov,.avi,.mkv"
               className="sr-only"
               id="studio-file-input"
               onChange={(e) => {
@@ -510,7 +570,7 @@ export const StudioPage: React.FC = () => {
                   Drop road photo or dashcam video here
                 </p>
                 <p className="mt-1 text-xs text-[#5C5F66]">
-                  JPG, PNG, WebP (max {maxImageMb} MB) · MP4, WebM, MOV (max {maxVideoMb} MB)
+                  JPG, PNG, WebP (max {maxImageMb} MB) · MP4, WebM, MOV, AVI, MKV (max {maxVideoMb} MB)
                 </p>
                 <span className="mt-4 rounded-lg border border-[#E4E4E0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#111111]">
                   Browse Local Files
@@ -743,7 +803,7 @@ export const StudioPage: React.FC = () => {
                           {result.total_detections === 1 ? '' : 's'} Detected
                         </span>
                         <span className="font-mono text-xs text-[#5C5F66]">
-                          ({result.processing_ms} ms)
+                          ({result.processing_ms} ms{result.device ? ` · ${result.device.toUpperCase()}` : ''})
                         </span>
                       </div>
                       <p className="flex items-center gap-1.5 text-xs text-[#5C5F66]">
@@ -778,14 +838,14 @@ export const StudioPage: React.FC = () => {
                       )}
                     </button>
 
-                    {result.annotated_url && (
+                    {(result.annotated_video_url || result.annotated_url) && (
                       <button
                         type="button"
                         onClick={() => void handleDownloadAnnotated()}
                         className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#E4E4E0] bg-white px-3 text-xs font-medium text-[#111111] hover:border-[#111111]"
                       >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        Download Annotated
+                        {result.annotated_video_url ? 'Download Video' : 'Download Annotated'}
                       </button>
                     )}
 
@@ -1037,9 +1097,14 @@ export const StudioPage: React.FC = () => {
               {result.media_type === 'video' && (
                 <div className="surface-card space-y-4 rounded-xl border border-[#E4E4E0] bg-white p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#111111]">
-                      Video Inference Playback & Frame Timeline
-                    </h3>
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#111111]">
+                        Continuous YOLO11n Annotated Video Playback
+                      </h3>
+                      <p className="font-mono text-[11px] text-[#5C5F66]">
+                        {result.frames_processed ?? 0} frames analyzed · {result.duration_sec ?? 0}s · Smooth H.264 stream
+                      </p>
+                    </div>
                     <div className="inline-flex rounded-lg border border-[#E4E4E0] bg-[#F7F7F5] p-0.5">
                       {result.annotated_video_url && (
                         <button
@@ -1063,49 +1128,62 @@ export const StudioPage: React.FC = () => {
                             : 'text-[#5C5F66]'
                         }`}
                       >
-                        Source Preview
+                        Source Video
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                    <div className="overflow-hidden rounded-lg border border-[#E4E4E0] bg-black">
+                  <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+                    <div className="overflow-hidden rounded-lg border border-[#E4E4E0] bg-black lg:col-span-8">
                       <video
                         ref={videoRef}
-                        key={videoPlaybackMode}
+                        key={`${result.detection_id}-${videoPlaybackMode}`}
                         src={
                           videoPlaybackMode === 'annotated' && result.annotated_video_url
                             ? resolveMediaUrl(result.annotated_video_url)
                             : previewUrl ?? undefined
                         }
                         controls
-                        className="h-64 w-full object-contain"
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        onTimeUpdate={handleVideoTimeUpdate}
+                        className="h-80 w-full object-contain"
                       />
                     </div>
 
-                    <div className="rounded-lg border border-[#E4E4E0] bg-[#141414] p-2">
-                      <div className="mb-1.5 flex items-center justify-between px-1">
-                        <span className="font-mono text-[11px] text-[#E4FF97]">
-                          ANNOTATED KEYFRAME{' '}
-                          {selectedFrame ? `@ ${selectedFrame.timestamp_formatted}` : ''}
+                    <div className="flex flex-col rounded-lg border border-[#E4E4E0] bg-[#141414] p-3 lg:col-span-4">
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="font-mono text-[11px] font-semibold text-[#E4FF97]">
+                          LIVE VIDEO ANALYSIS @ {videoCurrentSec.toFixed(2)}s
                         </span>
-                        {selectedFrame && (
-                          <span className="font-mono text-[11px] text-[#A1A1AA]">
-                            Frame #{selectedFrame.frame_index}
-                          </span>
+                        <span className="font-mono text-[11px] text-[#A1A1AA]">
+                          {liveFrameDetections.length} active
+                        </span>
+                      </div>
+                      <div className="max-h-64 flex-1 space-y-2 overflow-y-auto pr-1">
+                        {liveFrameDetections.length === 0 ? (
+                          <div className="flex h-48 items-center justify-center text-center text-xs text-[#A1A1AA]">
+                            No road distress boxes at {videoCurrentSec.toFixed(2)}s
+                          </div>
+                        ) : (
+                          liveFrameDetections.map((det) => (
+                            <div
+                              key={det.id}
+                              className="flex items-center justify-between rounded-md border border-white/15 bg-white/5 px-2.5 py-2 text-xs text-white"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold">{det.label}</p>
+                                <p className="font-mono text-[10px] text-[#A1A1AA]">
+                                  Conf: {formatPercent(det.confidence)} · Area {det.area_percentage}%
+                                </p>
+                              </div>
+                              <SeverityBadge severity={det.severity} />
+                            </div>
+                          ))
                         )}
                       </div>
-                      {selectedFrame ? (
-                        <img
-                          src={resolveMediaUrl(selectedFrame.thumbnail_url)}
-                          alt={`Annotated frame at ${selectedFrame.timestamp_formatted}`}
-                          className="h-56 w-full rounded object-contain"
-                        />
-                      ) : (
-                        <div className="flex h-56 items-center justify-center text-xs text-[#A1A1AA]">
-                          Select a sampled frame below to inspect annotated bounding boxes.
-                        </div>
-                      )}
                     </div>
                   </div>
 

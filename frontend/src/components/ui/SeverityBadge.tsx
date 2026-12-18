@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
 import type { SeverityLevel } from '../../types/api';
 import { SEVERITY_META } from '../../utils/format';
 
@@ -8,8 +9,19 @@ interface SeverityBadgeProps {
   size?: 'sm' | 'md';
 }
 
+const DARK_SEVERITY: Record<SeverityLevel, { color: string; bg: string; border: string }> = {
+  Low: { color: '#35C98A', bg: 'rgba(53,201,138,0.14)', border: 'rgba(53,201,138,0.34)' },
+  Medium: { color: '#F2C45B', bg: 'rgba(242,196,91,0.14)', border: 'rgba(242,196,91,0.34)' },
+  High: { color: '#FF914D', bg: 'rgba(255,145,77,0.15)', border: 'rgba(255,145,77,0.36)' },
+  Critical: { color: '#FF5263', bg: 'rgba(255,82,99,0.16)', border: 'rgba(255,82,99,0.4)' },
+};
+
 export const SeverityBadge: React.FC<SeverityBadgeProps> = ({ severity, size = 'sm' }) => {
-  const meta = SEVERITY_META[severity] || SEVERITY_META.Low;
+  const { theme } = useApp();
+  const meta =
+    theme === 'dark'
+      ? DARK_SEVERITY[severity] || DARK_SEVERITY.Low
+      : SEVERITY_META[severity] || SEVERITY_META.Low;
   const Icon =
     severity === 'Critical'
       ? ShieldAlert

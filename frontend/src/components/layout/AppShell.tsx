@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  BrainCircuit,
   Camera,
   CheckCheck,
   ChevronLeft,
@@ -13,9 +14,11 @@ import {
   LogOut,
   Map as MapIcon,
   Menu,
+  Moon,
   ScanSearch,
   Search,
   Settings,
+  Sun,
   User,
   X,
 } from 'lucide-react';
@@ -33,6 +36,7 @@ const NAV_ITEMS = [
   { to: '/live', label: 'Live Investigation', icon: Camera },
   { to: '/360', label: '360° Road View', icon: Compass },
   { to: '/map', label: 'Infrastructure Map', icon: MapIcon },
+  { to: '/decisions', label: 'Decision Making', icon: BrainCircuit },
   { to: '/analytics', label: 'Analytics & Insights', icon: BarChart3 },
   { to: '/reports', label: 'Reports', icon: FileText },
   { to: '/settings', label: 'Settings', icon: Settings },
@@ -41,6 +45,8 @@ const NAV_ITEMS = [
 
 export const AppShell: React.FC = () => {
   const {
+    theme,
+    toggleTheme,
     operator,
     logoutOperator,
     backendOnline,
@@ -134,7 +140,7 @@ export const AppShell: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#F7F7F5] text-[#111111]">
+    <div className="app-theme-shell flex min-h-screen bg-[#F7F7F5] text-[#111111]">
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
@@ -341,8 +347,24 @@ export const AppShell: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Notifications + Profile */}
+          {/* Right Theme Toggle + Notifications + Profile */}
           <div className="flex items-center gap-2.5 sm:gap-3">
+            {/* Dark / Light Mode Toggle Button */}
+            <button
+              type="button"
+              data-testid="theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] text-[#111111] transition-colors hover:border-[#111111]"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4.5 w-4.5 text-[#F2C45B]" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4.5 w-4.5" aria-hidden="true" />
+              )}
+            </button>
+
             {/* Notification Centre */}
             <div ref={notifRef} className="relative">
               <button

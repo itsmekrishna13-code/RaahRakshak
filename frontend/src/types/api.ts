@@ -30,6 +30,30 @@ export interface HealthResponse {
   model: HealthModelInfo;
 }
 
+export interface AiStatusResponse {
+  available: boolean;
+  status: 'ready' | 'unavailable';
+  model_loaded: boolean;
+  model_name: string;
+  architecture: string;
+  model_version: string;
+  checkpoint_present: boolean;
+  device: string;
+  cuda_available: boolean;
+  gpu_name: string | null;
+  torch_version: string;
+  ultralytics_version: string;
+  supported_classes: string[];
+  class_labels: Record<string, string>;
+  default_confidence_threshold: number;
+  inference_imgsz: number;
+  max_image_mb: number;
+  max_video_mb: number;
+  supports_video: boolean;
+  supports_confidence_threshold: boolean;
+  error: string | null;
+}
+
 export interface BoundingBoxNorm {
   x: number;
   y: number;
@@ -46,11 +70,15 @@ export interface BoundingBoxPx {
 
 export interface DetectionItem {
   id: string;
+  class_code?: string;
+  class_name?: string;
   label: string;
   severity: SeverityLevel;
   confidence: number;
+  confidence_percent?: number;
   bbox: BoundingBoxNorm;
   pixel_bbox: BoundingBoxPx;
+  bbox_xyxy?: [number, number, number, number];
   area_percentage: number;
   frame_index?: number;
   timestamp_sec?: number;
@@ -75,12 +103,18 @@ export interface DetectionLocation {
 
 export interface DetectionRunResponse {
   detection_id: string;
+  status?: string;
+  model_status?: string;
+  model_name?: string;
+  device?: string;
   media_type: MediaType;
   filename: string;
   width: number;
   height: number;
   duration_sec?: number;
+  frames_processed?: number;
   processing_ms: number;
+  processing_time_ms?: number;
   confidence_threshold: number;
   original_url: string;
   annotated_url: string;

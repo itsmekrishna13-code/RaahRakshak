@@ -5,6 +5,7 @@ import { ToastContainer } from './components/ui/ToastContainer';
 import { AppProvider, useApp } from './context/AppContext';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { DashboardPage } from './pages/DashboardPage';
+import { DecisionMakingPage } from './pages/DecisionMakingPage';
 import { HelpPage } from './pages/HelpPage';
 import { LiveInvestigationPage } from './pages/LiveInvestigationPage';
 import { LoginIntroPage } from './pages/LoginIntroPage';
@@ -36,6 +37,7 @@ const AppRoutes: React.FC = () => {
         <Route path="/live" element={<LiveInvestigationPage />} />
         <Route path="/360" element={<Panorama360Page />} />
         <Route path="/map" element={<MapPage />} />
+        <Route path="/decisions" element={<DecisionMakingPage />} />
         <Route path="/analytics" element={<AnalyticsPage />} />
         <Route path="/reports" element={<ReportsPage />} />
         <Route path="/settings" element={<SettingsPage />} />

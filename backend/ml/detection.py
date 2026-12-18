@@ -8,24 +8,203 @@ Run a quick check on one video from the backend directory:
 """
 
 import logging
+import os
 import sys
 import threading
+from pathlib import Path
 from typing import Any, Optional
 
+import cv2
 import numpy as np
 
-from app.config import get_settings
+from app.config import BASE_DIR, get_settings
 from app.utils.errors import InvalidVideoError, ModelError
 
+# Keep Ultralytics settings inside backend/.ultralytics so sandboxed or locked
+# environments never fail trying to write to /tmp or system directories.
+os.environ.setdefault("YOLO_CONFIG_DIR", str(BASE_DIR / ".ultralytics"))
+
+try:
+    import torch
+except Exception:  # pragma: no cover
+    torch = None  # type: ignore[assignment]
+
 try:  # Keep the app importable even if the optional model runtime is broken.
+    import ultralytics
     from ultralytics import YOLO
 except Exception:  # pragma: no cover - exercised only when the runtime is absent
+    ultralytics = None  # type: ignore[assignment]
     YOLO = None  # type: ignore[assignment]
 
 logger = logging.getLogger("ps08.model")
 
+CLASS_LABELS: dict[str, str] = {
+    "D00": "Longitudinal Crack",
+    "D10": "Transverse Crack",
+    "D20": "Alligator Crack",
+    "D40": "Pothole",
+}
+
+_SEVERITY_BY_CLASS: dict[str, str] = {
+    "D40": "Critical",
+    "D20": "High",
+    "D00": "Medium",
+    "D10": "Medium",
+}
+
+_SEVERITY_COLORS_BGR: dict[str, tuple[int, int, int]] = {
+    "Critical": (99, 82, 255),  # #FF5263
+    "High": (77, 145, 255),     # #FF914D
+    "Medium": (91, 196, 242),   # #F2C45B
+    "Low": (138, 201, 53),      # #35C98A
+}
+
 _model: Optional[Any] = None
 _model_lock = threading.Lock()
+
+
+def get_inference_device() -> str:
+    """Resolve the active PyTorch inference device ('cuda' when available, else 'cpu')."""
+    settings = get_settings()
+    configured = (settings.YOLO_DEVICE or "auto").strip().lower()
+    if configured != "auto":
+        if configured.startswith("cuda") and (torch is None or not torch.cuda.is_available()):
+            return "cpu"
+        return configured
+    if torch is not None:
+        try:
+            if torch.cuda.is_available():
+                return "cuda"
+        except Exception:
+            pass
+    return "cpu"
+
+
+def get_ai_status() -> dict[str, Any]:
+    """Return safe, non-sensitive AI runtime and model availability diagnostics."""
+    settings = get_settings()
+    checkpoint = settings.model_path
+    checkpoint_present = checkpoint.is_file()
+    cuda_available = False
+    gpu_name: Optional[str] = None
+    torch_version = getattr(torch, "__version__", "unavailable") if torch is not None else "unavailable"
+    ultralytics_version = (
+        getattr(ultralytics, "__version__", "unavailable")
+        if ultralytics is not None
+        else "unavailable"
+    )
+    if torch is not None:
+        try:
+            cuda_available = bool(torch.cuda.is_available())
+            if cuda_available:
+                gpu_name = str(torch.cuda.get_device_name(0))
+        except Exception:
+            cuda_available = False
+
+    device = get_inference_device()
+    model_loaded = _model is not None
+    supported_classes = list(CLASS_LABELS.keys())
+    error_message: Optional[str] = None
+
+    if YOLO is None:
+        available = False
+        error_message = "YOLO runtime package is unavailable."
+    elif not checkpoint_present:
+        available = False
+        error_message = "Detection model checkpoint is not installed."
+    else:
+        available = True
+        if _model is not None and isinstance(getattr(_model, "names", None), dict):
+            supported_classes = [str(v) for v in _model.names.values()]
+
+    return {
+        "available": available,
+        "status": "ready" if available else "unavailable",
+        "model_loaded": model_loaded,
+        "model_name": settings.AI_MODEL_NAME,
+        "architecture": settings.AI_MODEL_ARCHITECTURE,
+        "model_version": settings.MODEL_VERSION,
+        "checkpoint_present": checkpoint_present,
+        "device": device,
+        "cuda_available": cuda_available,
+        "gpu_name": gpu_name,
+        "torch_version": torch_version,
+        "ultralytics_version": ultralytics_version,
+        "supported_classes": supported_classes,
+        "class_labels": dict(CLASS_LABELS),
+        "default_confidence_threshold": settings.CONF_THRESHOLD,
+        "inference_imgsz": settings.INFERENCE_IMGSZ,
+        "max_image_mb": settings.MAX_IMAGE_MB,
+        "max_video_mb": settings.MAX_VIDEO_MB,
+        "supports_video": True,
+        "supports_confidence_threshold": True,
+        "error": error_message,
+    }
+
+
+def classify_severity(class_code: str, confidence: float, area_percentage: float = 0.0) -> str:
+    """Map an RDD2022 class code and confidence/area to severity."""
+    base = _SEVERITY_BY_CLASS.get(class_code, "Medium")
+    if class_code == "D40" and (confidence >= 0.45 or area_percentage >= 1.5):
+        return "Critical"
+    if class_code == "D40":
+        return "High"
+    if class_code == "D20" and confidence >= 0.45:
+        return "High"
+    if base in ("Medium", "High") and confidence < 0.30 and area_percentage < 0.4:
+        return "Low"
+    return base
+
+
+def format_class_label(class_code: str) -> str:
+    """Format an RDD2022 code into a user-facing label without dropping the code."""
+    human = CLASS_LABELS.get(class_code)
+    return f"{class_code} — {human}" if human else class_code
+
+
+def annotate_frame(frame: np.ndarray, detections: list[dict[str, Any]]) -> np.ndarray:
+    """Draw readable bounding boxes, class names, and confidences on a frame copy."""
+    canvas = frame.copy()
+    height, width = canvas.shape[:2]
+    thickness = max(2, min(4, int(round(max(width, height) / 480))))
+    font_scale = max(0.5, min(0.85, max(width, height) / 1400.0))
+
+    for det in detections:
+        x1 = int(round(float(det["x1"])))
+        y1 = int(round(float(det["y1"])))
+        x2 = int(round(float(det["x2"])))
+        y2 = int(round(float(det["y2"])))
+        class_code = str(det["class_code"])
+        conf = float(det["confidence"])
+        area_pct = (
+            max(0.0, (x2 - x1) * (y2 - y1)) / float(width * height) * 100.0
+            if width > 0 and height > 0
+            else 0.0
+        )
+        severity = str(det.get("severity") or classify_severity(class_code, conf, area_pct))
+        color = _SEVERITY_COLORS_BGR.get(severity, (255, 184, 40))
+
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, thickness)
+        text = f"{format_class_label(class_code)} {conf * 100:.1f}%"
+        (tw, th), baseline = cv2.getTextSize(
+            text, cv2.FONT_HERSHEY_SIMPLEX, font_scale, max(1, thickness - 1)
+        )
+        label_y2 = y1 if y1 - th - baseline - 8 >= 0 else min(height, y1 + th + baseline + 8)
+        label_y1 = max(0, label_y2 - th - baseline - 8)
+        label_x2 = min(width, x1 + tw + 12)
+        cv2.rectangle(canvas, (x1, label_y1), (label_x2, label_y2), color, -1)
+        cv2.putText(
+            canvas,
+            text,
+            (x1 + 6, label_y2 - baseline - 4),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            font_scale,
+            (12, 18, 28),
+            max(1, thickness - 1),
+            cv2.LINE_AA,
+        )
+
+    return canvas
 
 
 def reset_model_cache() -> None:
@@ -87,7 +266,9 @@ def _resolve_class_name(names: Any, class_id: int) -> str:
     return str(class_id)
 
 
-def predict(frame: np.ndarray) -> list[dict]:
+def predict(
+    frame: np.ndarray, conf_threshold: Optional[float] = None
+) -> list[dict]:
     """Run the cached model on one frame and return raw detections.
 
     Each detection is a dict with keys: class_code, confidence, x1, y1, x2, y2.
@@ -95,18 +276,26 @@ def predict(frame: np.ndarray) -> list[dict]:
     """
     settings = get_settings()
     model = get_model()
+    threshold = (
+        settings.CONF_THRESHOLD
+        if conf_threshold is None
+        else min(0.99, max(0.01, float(conf_threshold)))
+    )
 
     height, width = frame.shape[:2]
     if height <= 0 or width <= 0:
         raise ModelError("Detection model could not process an empty frame.")
 
     try:
-        results = model.predict(
-            source=frame,
-            conf=settings.CONF_THRESHOLD,
-            imgsz=settings.INFERENCE_IMGSZ,
-            verbose=False,
-        )
+        predict_kwargs: dict[str, Any] = {
+            "source": frame,
+            "conf": threshold,
+            "imgsz": settings.INFERENCE_IMGSZ,
+            "verbose": False,
+        }
+        if YOLO is not None and isinstance(model, YOLO):
+            predict_kwargs["device"] = get_inference_device()
+        results = model.predict(**predict_kwargs)
     except Exception as exc:
         logger.error("Model inference failed (%s).", type(exc).__name__)
         raise ModelError("Detection model failed while processing a frame.") from exc
@@ -125,7 +314,7 @@ def predict(frame: np.ndarray) -> list[dict]:
 
         for coords, confidence, class_id in zip(xyxy, confidences, classes):
             conf = float(confidence)
-            if conf < settings.CONF_THRESHOLD:
+            if conf < threshold:
                 continue
             conf = min(1.0, max(0.0, conf))
             raw_x1, raw_y1, raw_x2, raw_y2 = (float(v) for v in coords[:4])

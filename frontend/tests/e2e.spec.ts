@@ -6,6 +6,7 @@ const ROUTES = [
   { path: '/live', title: 'Live Investigation' },
   { path: '/360', title: '360° Road View' },
   { path: '/map', title: 'Infrastructure Map' },
+  { path: '/decisions', title: 'AI Decision Making' },
   { path: '/analytics', title: 'Analytics & Insights' },
   { path: '/reports', title: 'Inspection Reports' },
   { path: '/settings', title: 'Settings' },
@@ -158,6 +159,22 @@ test.describe('RAAHRAKSHAK UI & Functional Verification', () => {
     await expect(page.getByText('Critical & High Alerts')).toBeVisible();
     await expect(page.getByText('Damage Category Distribution')).toBeVisible();
     await expect(page.getByText('Severity Distribution')).toBeVisible();
+
+    // Verify Dark / White theme toggle beside bell icon & light/dark font contrast
+    const themeBtn = page.getByTestId('theme-toggle-btn');
+    await expect(themeBtn).toBeVisible();
+    const lightH1Color = await page.locator('h1').evaluate((el) => getComputedStyle(el).color);
+    expect(lightH1Color).toBe('rgb(17, 17, 17)');
+
+    await themeBtn.click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    const darkH1Color = await page.locator('h1').evaluate((el) => getComputedStyle(el).color);
+    expect(darkH1Color).toBe('rgb(232, 240, 250)');
+
+    await themeBtn.click();
+    await expect(page.locator('html')).not.toHaveClass(/dark/);
+    const restoredH1Color = await page.locator('h1').evaluate((el) => getComputedStyle(el).color);
+    expect(restoredH1Color).toBe('rgb(17, 17, 17)');
   });
 
   test('AI Detection Studio validates uploads and runs image + video inference', async ({
@@ -250,5 +267,12 @@ test.describe('RAAHRAKSHAK UI & Functional Verification', () => {
     await expect(page.getByText(/90° Heading/)).toBeVisible();
     await page.getByRole('button', { name: /Record Defect/i }).click();
     await expect(page.getByText('OBS-02 · Pothole')).toBeVisible();
+
+    // Decision Making tab: AI repair decisions, INR cost, repair duration, and analysis graphs
+    await page.goto('/decisions', { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Cost & Time Predictor')).toBeVisible();
+    await expect(page.getByText('Cost (₹) vs. Repair Duration by Severity')).toBeVisible();
+    await expect(page.getByText('Predicted Cost Breakdown (INR)')).toBeVisible();
+    await expect(page.getByText('Predicted Repair Timeline')).toBeVisible();
   });
 });

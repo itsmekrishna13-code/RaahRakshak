@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
-from app.routes import detection, health, inspection, upload
+from app.routes import ai, detection, health, inspection, portal, upload
 from app.utils.errors import error_response, register_exception_handlers
 from app.utils.request_context import (
     RequestContextFilter,
@@ -106,6 +106,8 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(health.router)
+    app.include_router(ai.router)
+    app.include_router(portal.router)
     app.include_router(upload.router, prefix="/api/v1")
     app.include_router(inspection.router, prefix="/api/v1")
     app.include_router(detection.router, prefix="/api/v1")

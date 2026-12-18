@@ -15,6 +15,7 @@ import { formatDateTime, formatPercent } from '../utils/format';
 export const SettingsPage: React.FC = () => {
   const {
     health,
+    aiStatus,
     backendOnline,
     latencyMs,
     lastChecked,
@@ -357,8 +358,28 @@ export const SettingsPage: React.FC = () => {
               </div>
               <div className="flex justify-between border-b border-[#E4E4E0] pb-2">
                 <dt className="text-[#5C5F66]">Inference Runtime</dt>
-                <dd className="font-mono font-medium text-[#0E7A4B]">{health.model.inference_device}</dd>
+                <dd className="font-mono font-medium text-[#0E7A4B]">
+                  {aiStatus?.gpu_name
+                    ? `${health.model.inference_device} (${aiStatus.gpu_name})`
+                    : health.model.inference_device}
+                </dd>
               </div>
+              {aiStatus && (
+                <>
+                  <div className="flex justify-between border-b border-[#E4E4E0] pb-2">
+                    <dt className="text-[#5C5F66]">PyTorch / Ultralytics</dt>
+                    <dd className="font-mono font-medium text-[#111111]">
+                      {aiStatus.torch_version} · YOLO {aiStatus.ultralytics_version}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between border-b border-[#E4E4E0] pb-2">
+                    <dt className="text-[#5C5F66]">Inference Size / Threshold</dt>
+                    <dd className="font-mono font-medium text-[#111111]">
+                      {aiStatus.inference_imgsz}px · {Math.round(aiStatus.default_confidence_threshold * 100)}%
+                    </dd>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between border-b border-[#E4E4E0] pb-2">
                 <dt className="text-[#5C5F66]">Stored Inspection Records</dt>
                 <dd className="font-mono font-medium text-[#111111]">{health.total_records}</dd>
@@ -372,7 +393,7 @@ export const SettingsPage: React.FC = () => {
                       className="inline-flex items-center gap-1 rounded border border-[#E4E4E0] bg-[#FAFAF8] px-2 py-0.5 text-[11px] text-[#111111]"
                     >
                       <CheckCircle2 className="h-3 w-3 text-[#0E7A4B]" aria-hidden="true" />
-                      {cls}
+                      {aiStatus?.class_labels?.[cls] ? `${cls} — ${aiStatus.class_labels[cls]}` : cls}
                     </span>
                   ))}
                 </dd>

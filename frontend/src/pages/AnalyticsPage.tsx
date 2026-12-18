@@ -36,7 +36,18 @@ const SEVERITIES = ['All', 'Critical', 'High', 'Medium', 'Low'];
 const STATUSES = ['All', 'Pending Review', 'Verified', 'Dispatched', 'Resolved', 'False Positive'];
 
 export const AnalyticsPage: React.FC = () => {
-  const { refreshHealth } = useApp();
+  const { refreshHealth, theme } = useApp();
+  const isDark = theme === 'dark';
+  const chartGrid = isDark ? 'rgba(148,163,184,0.16)' : '#E4E4E0';
+  const chartAxisTick = isDark ? '#9BA8BC' : '#5C5F66';
+  const chartCategoryTick = isDark ? '#E8F0FA' : '#111111';
+  const chartTooltipStyle = {
+    backgroundColor: isDark ? '#172235' : '#FFFFFF',
+    borderColor: isDark ? 'rgba(148,163,184,0.28)' : '#E4E4E0',
+    borderRadius: 8,
+    color: isDark ? '#E8F0FA' : '#111111',
+    fontSize: 12,
+  };
 
   const [data, setData] = useState<AnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -336,28 +347,20 @@ export const AnalyticsPage: React.FC = () => {
               <div className="h-64 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={data.trends_over_time} margin={{ top: 8, right: 16, left: -12, bottom: 4 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E0" />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartGrid} />
                     <XAxis
                       dataKey="date"
                       tickFormatter={(v: string) => formatShortDate(v)}
-                      tick={{ fill: '#5C5F66', fontSize: 11 }}
+                      tick={{ fill: chartAxisTick, fontSize: 11 }}
                     />
-                    <YAxis tick={{ fill: '#5C5F66', fontSize: 11 }} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E4E4E0',
-                        borderRadius: 8,
-                        color: '#111111',
-                        fontSize: 12,
-                      }}
-                    />
+                    <YAxis tick={{ fill: chartAxisTick, fontSize: 11 }} />
+                    <Tooltip contentStyle={chartTooltipStyle} />
                     <Legend wrapperStyle={{ fontSize: 12 }} />
                     <Line
                       type="monotone"
                       dataKey="detections"
                       name="Total Detections"
-                      stroke="#111111"
+                      stroke={isDark ? '#38BDF8' : '#111111'}
                       strokeWidth={2.5}
                       dot={{ r: 3 }}
                     />
@@ -390,23 +393,15 @@ export const AnalyticsPage: React.FC = () => {
                     layout="vertical"
                     margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E0" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: '#5C5F66', fontSize: 11 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartGrid} horizontal={false} />
+                    <XAxis type="number" tick={{ fill: chartAxisTick, fontSize: 11 }} />
                     <YAxis
                       type="category"
                       dataKey="category"
                       width={130}
-                      tick={{ fill: '#111111', fontSize: 11 }}
+                      tick={{ fill: chartCategoryTick, fontSize: 11 }}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E4E4E0',
-                        borderRadius: 8,
-                        color: '#111111',
-                        fontSize: 12,
-                      }}
-                    />
+                    <Tooltip contentStyle={chartTooltipStyle} />
                     <Bar dataKey="count" name="Defects" fill="#0D99FF" radius={[0, 4, 4, 0]} barSize={18} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -432,7 +427,7 @@ export const AnalyticsPage: React.FC = () => {
                         innerRadius={48}
                         outerRadius={78}
                         paddingAngle={2}
-                        stroke="#FFFFFF"
+                        stroke={isDark ? '#111A29' : '#FFFFFF'}
                         strokeWidth={2}
                       >
                         {data.severity_distribution.map((entry) => (
@@ -442,15 +437,7 @@ export const AnalyticsPage: React.FC = () => {
                           />
                         ))}
                       </Pie>
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: '#FFFFFF',
-                          borderColor: '#E4E4E0',
-                          borderRadius: 8,
-                          color: '#111111',
-                          fontSize: 12,
-                        }}
-                      />
+                      <Tooltip contentStyle={chartTooltipStyle} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -485,24 +472,16 @@ export const AnalyticsPage: React.FC = () => {
                     layout="vertical"
                     margin={{ top: 4, right: 20, left: 10, bottom: 4 }}
                   >
-                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E4E0" horizontal={false} />
-                    <XAxis type="number" tick={{ fill: '#5C5F66', fontSize: 11 }} />
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartGrid} horizontal={false} />
+                    <XAxis type="number" tick={{ fill: chartAxisTick, fontSize: 11 }} />
                     <YAxis
                       type="category"
                       dataKey="location"
                       width={150}
                       tickFormatter={(v: string) => (v.length > 22 ? `${v.slice(0, 21)}…` : v)}
-                      tick={{ fill: '#111111', fontSize: 11 }}
+                      tick={{ fill: chartCategoryTick, fontSize: 11 }}
                     />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: '#FFFFFF',
-                        borderColor: '#E4E4E0',
-                        borderRadius: 8,
-                        color: '#111111',
-                        fontSize: 12,
-                      }}
-                    />
+                    <Tooltip contentStyle={chartTooltipStyle} />
                     <Bar dataKey="detections" name="Detections" fill="#5551FF" radius={[0, 4, 4, 0]} barSize={16} />
                   </BarChart>
                 </ResponsiveContainer>

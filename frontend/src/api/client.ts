@@ -1,4 +1,5 @@
 import type {
+  AiStatusResponse,
   AnalyticsResponse,
   AppSettings,
   DashboardResponse,
@@ -11,6 +12,23 @@ import type {
   ReviewStatus,
   SamplesResponse,
 } from '../types/api';
+
+function extractErrorMessage(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== 'object') return fallback;
+  const obj = payload as {
+    error?: string | { code?: string; message?: string };
+    detail?: string | { message?: string };
+  };
+  if (typeof obj.error === 'string' && obj.error) return obj.error;
+  if (obj.error && typeof obj.error === 'object' && typeof obj.error.message === 'string') {
+    return obj.error.message;
+  }
+  if (typeof obj.detail === 'string' && obj.detail) return obj.detail;
+  if (obj.detail && typeof obj.detail === 'object' && typeof obj.detail.message === 'string') {
+    return obj.detail.message;
+  }
+  return fallback;
+}
 
 const API_BASE_STORAGE_KEY = 'raahrakshak_api_base_url';
 
@@ -107,8 +125,8 @@ async function apiRequest<T>(path: string, options: RequestOptions = {}): Promis
       if (!response.ok) {
         let errorMessage = `Request failed (${response.status})`;
         try {
-          const payload = (await response.json()) as { error?: string; detail?: string };
-          errorMessage = payload.error || payload.detail || errorMessage;
+          const payload = await response.json();
+          errorMessage = extractErrorMessage(payload, errorMessage);
         } catch {
           // non-json error response
         }
@@ -157,9 +175,14 @@ export interface DetectUploadParams {
 export function uploadDetection(params: DetectUploadParams): Promise<DetectionRunResponse> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    const url = resolveApiUrl('/api/detect');
+    const lowerName = params.file.name.toLowerCase();
+    const isVideo =
+      params.file.type.startsWith('video/') ||
+      ['.mp4', '.avi', '.mov', '.mkv', '.webm'].some((ext) => lowerName.endsWith(ext));
+    const endpoint = isVideo ? '/api/detect/video' : '/api/detect/image';
+    const url = resolveApiUrl(endpoint);
     xhr.open('POST', url, true);
-    xhr.timeout = 120000;
+    xhr.timeout = 180000;
 
     const formData = new FormData();
     formData.append('file', params.file);
@@ -201,8 +224,8 @@ export function uploadDetection(params: DetectUploadParams): Promise<DetectionRu
       } else {
         let message = `Detection request failed (${xhr.status})`;
         try {
-          const parsed = JSON.parse(xhr.responseText) as { error?: string };
-          if (parsed.error) message = parsed.error;
+          const parsed = JSON.parse(xhr.responseText);
+          message = extractErrorMessage(parsed, message);
         } catch {
           // ignore
         }
@@ -235,7 +258,10 @@ function buildQuery(params: Record<string, string | number | undefined>): string
 
 export const apiClient = {
   getHealth: (baseOverride?: string, signal?: AbortSignal) =>
-    apiRequest<HealthResponse>('/api/health', { timeoutMs: 5000, retries: 0, baseOverride, signal }),
+    apiRequest<HealthResponse>('/api/health', { timeoutMs: 10000, retries: 1, baseOverride, signal }),
+
+  getAiStatus: (baseOverride?: string, signal?: AbortSignal) =>
+    apiRequest<AiStatusResponse>('/api/ai/status', { timeoutMs: 10000, retries: 1, baseOverride, signal }),
 
   getDashboard: (signal?: AbortSignal) => apiRequest<DashboardResponse>('/api/dashboard', { signal }),
 

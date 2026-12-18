@@ -11,10 +11,10 @@ import {
   Video,
   VideoOff,
 } from 'lucide-react';
-import { resolveMediaUrl, uploadDetection } from '../api/client';
+import { apiClient, resolveMediaUrl, uploadDetection } from '../api/client';
 import { SeverityBadge } from '../components/ui/SeverityBadge';
 import { useApp } from '../context/AppContext';
-import type { DetectionRunResponse } from '../types/api';
+import type { DetectionRunResponse, InspectionRecord } from '../types/api';
 import { formatPercent, SEVERITY_META } from '../utils/format';
 
 interface CameraNode {
@@ -24,30 +24,32 @@ interface CameraNode {
   city: string;
   lat: number;
   lng: number;
-  streamType: 'webcam' | 'custom';
+  streamType: 'sample' | 'webcam' | 'custom';
+  sampleUrl?: string;
   statusLabel: string;
 }
 
 const CAMERA_NODES: CameraNode[] = [
   {
     id: 'CAM-01',
-    name: 'Local Device Camera (USB / Webcam)',
-    corridor: 'Field Inspection Unit',
-    city: 'Local Device',
+    name: 'NH-48 Highway Dashcam Feed (Live Loop)',
+    corridor: 'NH-48 Delhi–Gurugram Expressway',
+    city: 'Gurugram',
     lat: 28.4421,
     lng: 77.0185,
-    streamType: 'webcam',
-    statusLabel: 'Live Browser Camera Hook',
+    streamType: 'sample',
+    sampleUrl: '/media/samples/sample-highway-dashcam.webm',
+    statusLabel: 'Live Highway Feed · YOLO11n Ready',
   },
   {
     id: 'CAM-02',
-    name: 'YOLOv8 Highway CCTV Relay',
-    corridor: 'NH-48 Delhi–Gurugram Expressway',
-    city: 'Gurugram',
+    name: 'Local Device Camera (USB / Webcam)',
+    corridor: 'Field Inspection Unit',
+    city: 'Local Device',
     lat: 28.4595,
     lng: 77.0266,
-    streamType: 'custom',
-    statusLabel: 'Awaiting YOLOv8 Backend Stream',
+    streamType: 'webcam',
+    statusLabel: 'Live Browser Camera Hook',
   },
   {
     id: 'CAM-03',
@@ -57,7 +59,7 @@ const CAMERA_NODES: CameraNode[] = [
     lat: 19.1363,
     lng: 72.8559,
     streamType: 'custom',
-    statusLabel: 'Awaiting YOLOv8 Backend Stream',
+    statusLabel: 'Awaiting Remote RTSP / HTTP Feed',
   },
   {
     id: 'CAM-04',
@@ -67,20 +69,20 @@ const CAMERA_NODES: CameraNode[] = [
     lat: 12.9569,
     lng: 77.7011,
     streamType: 'custom',
-    statusLabel: 'Awaiting YOLOv8 Backend Stream',
+    statusLabel: 'Awaiting Remote RTSP / HTTP Feed',
   },
 ];
 
 export const LiveInvestigationPage: React.FC = () => {
-  const { settings, backendOnline, pushToast } = useApp();
+  const { settings, backendOnline, aiStatus, refreshNotifications, pushToast } = useApp();
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const webcamStreamRef = useRef<MediaStream | null>(null);
 
   const [selectedCam, setSelectedCam] = useState<CameraNode>(CAMERA_NODES[0]);
   const [viewLayout, setViewLayout] = useState<'single' | 'grid'>('single');
-  const [customStreamUrl, setCustomStreamUrl] = useState('http://127.0.0.1:8000/api/live/stream');
-  const [yoloEndpoint, setYoloEndpoint] = useState('ws://127.0.0.1:8000/ws/yolov8-live');
+  const [customStreamUrl, setCustomStreamUrl] = useState('http://127.0.0.1:8000/api/detect/image');
+  const [yoloEndpoint, setYoloEndpoint] = useState('http://127.0.0.1:8000/api/ai/status');
   const [confidenceThreshold, setConfidenceThreshold] = useState<number>(
     settings.default_confidence_threshold
   );
@@ -89,6 +91,8 @@ export const LiveInvestigationPage: React.FC = () => {
   const [webcamActive, setWebcamActive] = useState(false);
 
   const [capturing, setCapturing] = useState(false);
+  const [savingRecord, setSavingRecord] = useState(false);
+  const [savedRecord, setSavedRecord] = useState<InspectionRecord | null>(null);
   const [lastInspection, setLastInspection] = useState<DetectionRunResponse | null>(null);
   const [captureHistory, setCaptureHistory] = useState<DetectionRunResponse[]>([]);
 
@@ -106,6 +110,14 @@ export const LiveInvestigationPage: React.FC = () => {
 
   useEffect(() => {
     setWebcamError(null);
+    if (selectedCam.streamType === 'sample') {
+      stopWebcam();
+      setWebcamActive(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+      return;
+    }
     if (selectedCam.streamType !== 'webcam') {
       stopWebcam();
       return;
@@ -187,10 +199,11 @@ export const LiveInvestigationPage: React.FC = () => {
       });
 
       setLastInspection(res);
+      setSavedRecord(null);
       setCaptureHistory((prev) => [res, ...prev].slice(0, 6));
       pushToast({
         title: `Live frame inspected: ${res.total_detections} defects`,
-        description: `Processed in ${res.processing_ms} ms`,
+        description: `Processed in ${res.processing_ms} ms (${res.device?.toUpperCase() || 'YOLO11n'})`,
         variant: res.total_detections > 0 ? 'success' : 'info',
       });
     } catch (err) {
@@ -201,6 +214,32 @@ export const LiveInvestigationPage: React.FC = () => {
       });
     } finally {
       setCapturing(false);
+    }
+  };
+
+  const handleSaveCapturedFrame = async () => {
+    if (!lastInspection || savingRecord) return;
+    setSavingRecord(true);
+    try {
+      const saved = await apiClient.saveInspection({
+        ...lastInspection,
+        notes: `Live Investigation capture (${lastInspection.filename}) via ${aiStatus?.model_name || 'YOLO11n'}.`,
+      });
+      setSavedRecord(saved);
+      await refreshNotifications();
+      pushToast({
+        title: `Saved live inspection ${saved.id}`,
+        description: 'Added to Dashboard, Map, and Reports.',
+        variant: 'success',
+      });
+    } catch (err) {
+      pushToast({
+        title: 'Failed to save capture',
+        description: err instanceof Error ? err.message : 'Backend error',
+        variant: 'error',
+      });
+    } finally {
+      setSavingRecord(false);
     }
   };
 
@@ -215,12 +254,14 @@ export const LiveInvestigationPage: React.FC = () => {
             </h1>
             <span className="inline-flex items-center gap-1.5 rounded-md bg-[#E4FF97] px-2.5 py-1 font-mono text-xs font-semibold text-[#111111]">
               <Radio className="h-3.5 w-3.5" aria-hidden="true" />
-              YOLOv8 Stream Ready
+              {aiStatus?.available
+                ? `${aiStatus.architecture} (${aiStatus.device.toUpperCase()}) Ready`
+                : 'YOLO11n Frame Inspector'}
             </span>
           </div>
           <p className="mt-1.5 text-sm font-medium text-[#5C5F66]">
-            Live road camera monitoring and frame capture for backend YOLOv8 pothole &amp; pavement
-            distress investigation.
+            Live road camera monitoring and frame capture powered by pre-trained{' '}
+            {aiStatus?.model_name || 'Solenvo/yolo11n-rdd2022'} for pothole &amp; crack inspection.
           </p>
         </div>
 
@@ -331,7 +372,11 @@ export const LiveInvestigationPage: React.FC = () => {
                       {cam.id} · {cam.name}
                     </span>
                     <span className="rounded bg-[#FAFAF8] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#5C5F66]">
-                      {cam.streamType === 'webcam' ? 'LOCAL CAM' : 'YOLOV8 STREAM'}
+                      {cam.streamType === 'sample'
+                        ? 'DASHCAM LIVE'
+                        : cam.streamType === 'webcam'
+                          ? 'LOCAL CAM'
+                          : 'REMOTE STREAM'}
                     </span>
                   </div>
                   <div className="flex aspect-video flex-col items-center justify-center bg-[#111111] p-4 text-center text-white/75">
@@ -361,15 +406,32 @@ export const LiveInvestigationPage: React.FC = () => {
                     }`}
                     aria-hidden="true"
                   />
-                  {selectedCam.streamType === 'webcam'
-                    ? webcamActive
-                      ? 'Camera Active'
-                      : 'Waiting Camera'
-                    : selectedCam.statusLabel}
+                  {selectedCam.streamType === 'sample'
+                    ? 'Dashcam Feed Active'
+                    : selectedCam.streamType === 'webcam'
+                      ? webcamActive
+                        ? 'Camera Active'
+                        : 'Waiting Camera'
+                      : selectedCam.statusLabel}
                 </span>
               </div>
 
               <div className="relative aspect-video w-full bg-[#111111]">
+                {selectedCam.streamType === 'sample' && selectedCam.sampleUrl && (
+                  <video
+                    ref={videoRef}
+                    src={resolveMediaUrl(selectedCam.sampleUrl)}
+                    crossOrigin="anonymous"
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    controls
+                    onCanPlay={() => setWebcamActive(true)}
+                    className="h-full w-full object-cover"
+                  />
+                )}
+
                 {selectedCam.streamType === 'webcam' && (
                   <>
                     <video
@@ -398,14 +460,15 @@ export const LiveInvestigationPage: React.FC = () => {
                   <div className="flex h-full flex-col items-center justify-center p-6 text-center text-white">
                     <Radio className="h-9 w-9 text-[#E4FF97]" aria-hidden="true" />
                     <h3 className="mt-3 text-xl font-bold text-white">
-                      Awaiting YOLOv8 Live Backend Stream
+                      Awaiting Remote Road Camera Stream
                     </h3>
                     <p className="mt-1.5 max-w-md text-xs text-white/75">
-                      Connect your backend YOLOv8 RTSP/WebSocket stream endpoint on the right to
-                      render live pothole &amp; fracture bounding boxes over road camera feeds.
+                      Select CAM-01 (NH-48 Highway Dashcam Feed) or CAM-02 (Webcam) to inspect live
+                      frames directly with YOLO11n ({aiStatus?.device.toUpperCase() || 'GPU'}), or
+                      attach a remote camera URL.
                     </p>
                     <p className="mt-3 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 font-mono text-xs text-[#E4FF97]">
-                      Endpoint: {yoloEndpoint}
+                      Detection API: {customStreamUrl}
                     </p>
                   </div>
                 )}
@@ -451,9 +514,19 @@ export const LiveInvestigationPage: React.FC = () => {
                   </h3>
                   <SeverityBadge severity={lastInspection.highest_severity} />
                 </div>
-                <span className="font-mono text-xs text-[#5C5F66]">
-                  {lastInspection.detection_id} · {lastInspection.processing_ms} ms
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xs text-[#5C5F66]">
+                    {lastInspection.detection_id} · {lastInspection.processing_ms} ms
+                  </span>
+                  <button
+                    type="button"
+                    disabled={Boolean(savedRecord) || savingRecord}
+                    onClick={() => void handleSaveCapturedFrame()}
+                    className="rounded-lg bg-[#E4FF97] px-2.5 py-1 text-xs font-semibold text-[#111111] hover:bg-[#D8F97B] disabled:opacity-55"
+                  >
+                    {savedRecord ? `Saved (${savedRecord.id})` : savingRecord ? 'Saving...' : 'Save Inspection'}
+                  </button>
+                </div>
               </div>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <img
@@ -493,12 +566,12 @@ export const LiveInvestigationPage: React.FC = () => {
           <div className="space-y-4 rounded-xl border border-[#E4E4E0] bg-white p-5">
             <h2 className="flex items-center gap-2 text-xl font-bold text-[#111111]">
               <SlidersHorizontal className="h-4.5 w-4.5 text-[#0D99FF]" aria-hidden="true" />
-              YOLOv8 Live Stream Config
+              YOLO11n Inference Config
             </h2>
 
             <div>
               <label htmlFor="yolo-ws-url" className="block text-xs font-semibold text-[#111111]">
-                Backend YOLOv8 Stream Endpoint
+                AI Status Endpoint
               </label>
               <input
                 id="yolo-ws-url"
@@ -511,7 +584,7 @@ export const LiveInvestigationPage: React.FC = () => {
 
             <div>
               <label htmlFor="custom-cam-url" className="block text-xs font-semibold text-[#111111]">
-                Camera RTSP / HTTP Relay URL
+                Live Frame Detection Endpoint
               </label>
               <input
                 id="custom-cam-url"
@@ -546,9 +619,18 @@ export const LiveInvestigationPage: React.FC = () => {
             <div className="rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] p-3 text-xs text-[#5C5F66]">
               <p className="font-semibold text-[#111111]">Backend Integration Status</p>
               <p className="mt-1">
-                Ready for backend YOLOv8 live stream hook. Connect a local USB/webcam feed to
-                capture live frames via <code className="font-mono">/api/detect</code>, or attach
-                your backend WebSocket stream.
+                {aiStatus?.available ? (
+                  <>
+                    Connected to <code className="font-mono">{aiStatus.model_name}</code> on{' '}
+                    <span className="font-semibold text-[#0E7A4B]">
+                      {aiStatus.gpu_name || aiStatus.device.toUpperCase()}
+                    </span>
+                    . Click <span className="font-semibold text-[#111111]">Capture &amp; Inspect Frame</span>{' '}
+                    to run real YOLO11n inference via <code className="font-mono">/api/detect/image</code>.
+                  </>
+                ) : (
+                  'Backend AI model unavailable. Verify FastAPI and model weights before capturing frames.'
+                )}
               </p>
             </div>
           </div>

@@ -19,7 +19,9 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   accentColor,
   onClick,
 }) => {
-  const { settings } = useApp();
+  const { settings, theme } = useApp();
+  const resolvedAccent =
+    theme === 'dark' && accentColor === '#111111' ? '#38BDF8' : accentColor;
   const [displayValue, setDisplayValue] = useState<number>(value);
 
   useEffect(() => {
@@ -64,7 +66,7 @@ export const KpiCard: React.FC<KpiCardProps> = ({
     >
       <div className="flex items-center justify-between gap-3">
         <span className="text-base font-bold text-[#111111]">{label}</span>
-        <Icon className="h-5 w-5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
+        <Icon className="h-5 w-5 shrink-0" style={{ color: resolvedAccent }} aria-hidden="true" />
       </div>
       <div className="mt-3">
         <span className="font-mono text-4xl font-bold tracking-tight text-[#111111] tabular-nums">

@@ -11,6 +11,8 @@ backend/__pycache__/
 backend/*.pyc
 backend/data/
 backend/media/
+backend/.ultralytics/
+backend/.venv/
 
 # Local duplicate video
 t99id48l5h.mp4

@@ -1,12 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDownUp,
+  Building2,
   ChevronLeft,
   ChevronRight,
   Download,
+  FileBadge2,
   FileSpreadsheet,
+  FileText,
   Film,
   Image as ImageIcon,
+  Mail,
+  Phone,
   Printer,
   RotateCcw,
   Search,
@@ -15,16 +21,27 @@ import {
 } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { apiClient, resolveMediaUrl } from '../api/client';
+import { DetailedReportModal } from '../components/reports/DetailedReportModal';
 import { SeverityBadge } from '../components/ui/SeverityBadge';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { ApiUnavailableState, EmptyState, LoadingSkeleton } from '../components/ui/StateViews';
 import { useApp } from '../context/AppContext';
 import type { InspectionRecord, ReviewStatus } from '../types/api';
 import { formatDateTime, formatPercent } from '../utils/format';
+import {
+  buildDetailedRepairEstimate,
+  COMPANY_CONTRACT_INFO,
+  formatInr,
+  formatUsd,
+} from '../utils/repairEstimator';
 
 const SEVERITIES = ['All', 'Critical', 'High', 'Medium', 'Low'];
 const CATEGORIES = [
   'All',
+  'D40 — Pothole',
+  'D20 — Alligator Crack',
+  'D00 — Longitudinal Crack',
+  'D10 — Transverse Crack',
   'Pothole',
   'Alligator Crack',
   'Longitudinal Crack',
@@ -66,6 +83,7 @@ export const ReportsPage: React.FC = () => {
   const pageSize = 8;
 
   const [selectedReport, setSelectedReport] = useState<InspectionRecord | null>(null);
+  const [fullReportRecord, setFullReportRecord] = useState<InspectionRecord | null>(null);
   const [notesDraft, setNotesDraft] = useState('');
   const [statusDraft, setStatusDraft] = useState<ReviewStatus>('Pending Review');
   const [savingUpdate, setSavingUpdate] = useState(false);
@@ -121,6 +139,7 @@ export const ReportsPage: React.FC = () => {
       .getInspectionById(hl, controller.signal)
       .then((rec) => {
         setSelectedReport(rec);
+        setFullReportRecord(rec);
         setStatusDraft(rec.review_status);
         setNotesDraft(rec.notes || '');
       })
@@ -234,38 +253,104 @@ export const ReportsPage: React.FC = () => {
   const rowPad = settings.table_density === 'compact' ? 'py-2' : 'py-3';
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div className="no-print flex flex-col gap-3 border-b border-[#E4E4E0] pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight text-[#111111]">
-            Inspection Reports
-          </h1>
-          <p className="mt-1 text-xs text-[#5C5F66]">
-            Auditable road damage records with engineer review workflow, CSV export, and
-            print-ready PDF output.
-          </p>
-        </div>
+    <div className="report-list-print-wrap space-y-5">
+      <table className="print-page-frame w-full border-collapse">
+        <thead>
+          <tr>
+            <td className="p-0 pb-4">
+              {/* COLORFUL UPPER TASKBAR WITH PROJECT NAME, COMPANY & CONTRACT DETAILS (REPEATS ON EVERY PDF PAGE) */}
+              <div className="overflow-hidden rounded-2xl shadow-md">
+                <div
+                  style={{
+                    background:
+                      'linear-gradient(105deg, #0B1B3B 0%, #1D4ED8 42%, #0284C7 74%, #0D9488 100%)',
+                  }}
+                  className="px-5 py-4 text-white sm:px-6"
+                >
+                  <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex items-center gap-3.5">
+                      <img
+                        src="/logo-raahrakshak.jpeg"
+                        alt="RAAHRAKSHAK logo"
+                        className="h-12 w-12 shrink-0 rounded-xl border-2 border-[#E4FF97]/85 bg-white object-cover shadow"
+                      />
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#E4FF97]">
+                            {COMPANY_CONTRACT_INFO.projectName}
+                          </span>
+                          <span className="rounded-full bg-white/20 px-2 py-0.5 font-mono text-[10px] font-semibold text-white">
+                            Command Reports Portal
+                          </span>
+                        </div>
+                        <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                          Inspection Reports
+                        </h1>
+                        <p className="mt-0.5 text-xs text-sky-100">
+                          {COMPANY_CONTRACT_INFO.projectTagline}
+                        </p>
+                      </div>
+                    </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#E4E4E0] bg-white px-3.5 text-xs font-medium text-[#111111] hover:border-[#111111]"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-[#0E7A4B]" aria-hidden="true" />
-            Export CSV
-          </button>
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#111111] px-3.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
-          >
-            <Printer className="h-4 w-4 text-[#E4FF97]" aria-hidden="true" />
-            Print / Save PDF
-          </button>
-        </div>
-      </div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {/* Company & Contract Details Pill */}
+                      <div className="rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-right text-[11px] leading-snug text-white backdrop-blur-xs">
+                        <div className="flex items-center justify-end gap-1.5 font-bold text-[#E4FF97]">
+                          <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{COMPANY_CONTRACT_INFO.companyName}</span>
+                        </div>
+                        <div className="mt-0.5 flex items-center justify-end gap-1.5 font-mono text-sky-100">
+                          <FileBadge2 className="h-3 w-3 text-[#35E0C1]" aria-hidden="true" />
+                          <span>Contract: {COMPANY_CONTRACT_INFO.contractNo}</span>
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center justify-end gap-2.5 text-[10px] text-sky-100/95">
+                          <span className="inline-flex items-center gap-1">
+                            <Mail className="h-2.5 w-2.5" aria-hidden="true" />
+                            {COMPANY_CONTRACT_INFO.email}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-mono">
+                            <Phone className="h-2.5 w-2.5" aria-hidden="true" />
+                            {COMPANY_CONTRACT_INFO.phone}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="no-print flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleExportCsv}
+                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#10B981] px-3.5 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#059669]"
+                        >
+                          <FileSpreadsheet className="h-4 w-4" aria-hidden="true" />
+                          Export CSV
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handlePrint}
+                          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#E4FF97] px-3.5 text-xs font-bold text-[#0B1B3B] shadow-sm transition-colors hover:bg-[#D8F97B]"
+                        >
+                          <Printer className="h-4 w-4" aria-hidden="true" />
+                          Print / Save PDF
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  style={{
+                    background:
+                      'linear-gradient(90deg, #E4FF97 0%, #28B8FF 38%, #6366F1 68%, #F97316 100%)',
+                  }}
+                  className="h-1.5 w-full"
+                />
+              </div>
+            </td>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="p-0">
+              <div className="space-y-5">
 
       {/* Filters */}
       <div className="no-print surface-card flex flex-wrap items-center gap-3 rounded-xl border border-[#E4E4E0] bg-white p-4">
@@ -462,6 +547,7 @@ export const ReportsPage: React.FC = () => {
                     </button>
                   </th>
                   <th className="px-4 py-3">Review Status</th>
+                  <th className="no-print px-4 py-3 text-right">Detailed Report</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E4E4E0]">
@@ -506,6 +592,19 @@ export const ReportsPage: React.FC = () => {
                     <td className={`px-4 ${rowPad}`}>
                       <StatusBadge status={rec.review_status} />
                     </td>
+                    <td className={`no-print px-4 ${rowPad} text-right`}>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setFullReportRecord(rec);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-[#1D4ED8] to-[#0D9488] px-3 py-1.5 text-[11px] font-bold text-white shadow-xs transition-opacity hover:opacity-90"
+                      >
+                        <FileText className="h-3 w-3 text-[#E4FF97]" aria-hidden="true" />
+                        View Report
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -540,69 +639,142 @@ export const ReportsPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Report Detail Drawer / Modal */}
-      {selectedReport && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="report-dialog-title"
-          className="fixed inset-0 z-50 flex justify-end bg-black/35 backdrop-blur-[2px]"
-          onClick={closeReportDetail}
-        >
-          <div
-            className="print-surface flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-[#E4E4E0] bg-white p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-4 border-b border-[#E4E4E0] pb-4">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <span className="font-mono text-sm font-bold text-[#111111]">
-                    {selectedReport.id}
-                  </span>
-                  <SeverityBadge severity={selectedReport.severity} size="md" />
-                </div>
-                <h2 id="report-dialog-title" className="mt-1 text-lg font-semibold text-[#111111]">
-                  {selectedReport.location_name}
-                </h2>
-                <p className="text-xs text-[#5C5F66]">
-                  {selectedReport.corridor} · {selectedReport.city}, {selectedReport.state}
-                </p>
               </div>
-              <button
-                type="button"
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Brief Review Drawer rendered via Portal above sticky header */}
+      {selectedReport &&
+        !fullReportRecord &&
+        createPortal(
+          (() => {
+            const est = buildDetailedRepairEstimate(selectedReport);
+            return (
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="report-dialog-title"
+                className="app-theme-shell print-drawer-backdrop fixed inset-0 z-[120] flex justify-end bg-black/45 backdrop-blur-[2px]"
                 onClick={closeReportDetail}
-                aria-label="Close report details"
-                className="no-print rounded-lg border border-[#E4E4E0] p-1.5 text-[#5C5F66] hover:border-[#111111] hover:text-[#111111]"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
+                <div
+                  className="print-surface flex h-full w-full max-w-2xl flex-col overflow-y-auto border-l border-[#E4E4E0] bg-white p-6 shadow-2xl"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between gap-4 border-b border-[#E4E4E0] pb-4">
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-sm font-bold text-[#111111]">
+                          {selectedReport.id}
+                        </span>
+                        <SeverityBadge severity={selectedReport.severity} size="md" />
+                        <span className="rounded bg-[#FAFAF8] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[#5C5F66]">
+                          {selectedReport.media_type}
+                        </span>
+                      </div>
+                      <h2 id="report-dialog-title" className="mt-1 text-lg font-semibold text-[#111111]">
+                        {selectedReport.location_name}
+                      </h2>
+                      <p className="text-xs text-[#5C5F66]">
+                        {selectedReport.corridor} · {selectedReport.city}, {selectedReport.state}
+                      </p>
+                    </div>
+                    <div className="no-print flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handlePrint}
+                        title="Print or Save PDF"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#E4E4E0] bg-[#FAFAF8] px-2.5 text-xs font-medium text-[#111111] hover:border-[#111111]"
+                      >
+                        <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                        Print / PDF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFullReportRecord(selectedReport)}
+                        title="Open Full Graphical & Cost Estimation Report"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[#E4FF97] px-3 text-xs font-semibold text-[#111111] hover:bg-[#D8F97B]"
+                      >
+                        <FileText className="h-3.5 w-3.5 text-[#111111]" aria-hidden="true" />
+                        Detailed Report
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeReportDetail}
+                        aria-label="Close report details"
+                        className="rounded-lg border border-[#E4E4E0] p-1.5 text-[#5C5F66] hover:border-[#111111] hover:text-[#111111]"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
 
-            <div className="mt-5 space-y-5">
-              {/* Visual Media Comparison */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <p className="mb-1 font-mono text-[11px] font-semibold text-[#5C5F66]">
-                    SOURCE MEDIA
-                  </p>
-                  <img
-                    src={resolveMediaUrl(selectedReport.original_url)}
-                    alt={`Original media for ${selectedReport.id}`}
-                    className="h-44 w-full rounded-lg border border-[#E4E4E0] bg-[#141414] object-cover"
-                  />
+                  {/* Quick AI Repair Cost & Duration Banner */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E4E4E0] bg-[#FAFAF8] p-3.5 text-xs">
+                    <div>
+                      <p className="font-semibold text-[#111111]">
+                        AI Estimate ({est.priority}): {formatInr(est.totalCostInr)} ({formatUsd(est.totalCostUsd)})
+                      </p>
+                      <p className="text-[11px] text-[#5C5F66]">
+                        Duration Required: {est.estimatedDaysLabel} · {est.decisionTitle}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setFullReportRecord(selectedReport)}
+                      className="no-print rounded-lg bg-[#111111] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+                    >
+                      Open Graphical Report →
+                    </button>
+                  </div>
+
+              <div className="mt-5 space-y-5">
+                {/* Smooth Annotated Video Playback when Video Record */}
+                {selectedReport.media_type === 'video' && selectedReport.annotated_video_url && (
+                  <div>
+                    <p className="mb-1.5 font-mono text-[11px] font-semibold text-[#111111]">
+                      AI ANNOTATED VIDEO PLAYBACK ({selectedReport.total_detections} DETECTIONS)
+                    </p>
+                    <div className="overflow-hidden rounded-lg border border-[#E4E4E0] bg-black">
+                      <video
+                        key={selectedReport.annotated_video_url}
+                        src={resolveMediaUrl(selectedReport.annotated_video_url)}
+                        controls
+                        autoPlay
+                        loop
+                        muted
+                        playsInline
+                        className="h-64 w-full object-contain"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Visual Media Comparison */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1 font-mono text-[11px] font-semibold text-[#5C5F66]">
+                      SOURCE MEDIA
+                    </p>
+                    <img
+                      src={resolveMediaUrl(selectedReport.original_url)}
+                      alt={`Original media for ${selectedReport.id}`}
+                      className="h-44 w-full rounded-lg border border-[#E4E4E0] bg-[#141414] object-cover"
+                    />
+                  </div>
+                  <div>
+                    <p className="mb-1 font-mono text-[11px] font-semibold text-[#111111]">
+                      AI ANNOTATED {selectedReport.media_type === 'video' ? 'KEYFRAME' : ''}
+                    </p>
+                    <img
+                      src={resolveMediaUrl(selectedReport.annotated_url)}
+                      alt={`Annotated media for ${selectedReport.id}`}
+                      className="h-44 w-full rounded-lg border border-[#E4E4E0] bg-[#141414] object-cover"
+                    />
+                  </div>
                 </div>
-                <div>
-                  <p className="mb-1 font-mono text-[11px] font-semibold text-[#111111]">
-                    AI ANNOTATED
-                  </p>
-                  <img
-                    src={resolveMediaUrl(selectedReport.annotated_url)}
-                    alt={`Annotated media for ${selectedReport.id}`}
-                    className="h-44 w-full rounded-lg border border-[#E4E4E0] bg-[#141414] object-cover"
-                  />
-                </div>
-              </div>
 
               {/* Metadata Grid */}
               <dl className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
@@ -689,7 +861,17 @@ export const ReportsPage: React.FC = () => {
                     Delete Record
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {selectedReport.annotated_video_url && (
+                      <a
+                        href={resolveMediaUrl(selectedReport.annotated_video_url)}
+                        download={`${selectedReport.id}_annotated.mp4`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E4E4E0] bg-white px-3 py-2 text-xs font-medium text-[#111111] hover:border-[#111111]"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        Download Video
+                      </a>
+                    )}
                     <a
                       href={resolveMediaUrl(selectedReport.annotated_url)}
                       download={`${selectedReport.id}_annotated.png`}
@@ -710,8 +892,26 @@ export const ReportsPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
-        </div>
+                </div>
+              </div>
+            );
+          })(),
+          document.body
+        )}
+
+      {/* Full Graphical & AI Cost Estimation Report Modal */}
+      {fullReportRecord && (
+        <DetailedReportModal
+          record={fullReportRecord}
+          onClose={() => {
+            setFullReportRecord(null);
+            if (searchParams.has('highlight')) {
+              const next = new URLSearchParams(searchParams);
+              next.delete('highlight');
+              setSearchParams(next, { replace: true });
+            }
+          }}
+        />
       )}
     </div>
   );

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiClient, getStoredApiBaseUrl, setStoredApiBaseUrl } from '../api/client';
-import type { AppSettings, HealthResponse, NotificationItem } from '../types/api';
+import type { AiStatusResponse, AppSettings, HealthResponse, NotificationItem } from '../types/api';
 
 export interface ToastMessage {
   id: string;
@@ -15,7 +15,19 @@ export interface OperatorSession {
   role: string;
 }
 
+export type ThemeMode = 'light' | 'dark';
+
 const SESSION_STORAGE_KEY = 'raahrakshak_operator_session';
+const THEME_STORAGE_KEY = 'raahrakshak_theme';
+
+function readStoredTheme(): ThemeMode {
+  try {
+    const t = localStorage.getItem(THEME_STORAGE_KEY);
+    return t === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
 
 function readStoredSession(): OperatorSession | null {
   try {
@@ -28,12 +40,17 @@ function readStoredSession(): OperatorSession | null {
 }
 
 interface AppContextValue {
+  theme: ThemeMode;
+  toggleTheme: () => void;
+  setTheme: (next: ThemeMode) => void;
+
   operator: OperatorSession | null;
   isAuthenticated: boolean;
   loginOperator: (email: string, name?: string) => void;
   logoutOperator: () => void;
 
   health: HealthResponse | null;
+  aiStatus: AiStatusResponse | null;
   backendOnline: boolean;
   checkingHealth: boolean;
   latencyMs: number | null;
@@ -73,8 +90,10 @@ const DEFAULT_SETTINGS: AppSettings = {
 const AppContext = createContext<AppContextValue | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [theme, setThemeState] = useState<ThemeMode>(() => readStoredTheme());
   const [operator, setOperator] = useState<OperatorSession | null>(() => readStoredSession());
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [aiStatus, setAiStatus] = useState<AiStatusResponse | null>(null);
   const [backendOnline, setBackendOnline] = useState<boolean>(false);
   const [checkingHealth, setCheckingHealth] = useState<boolean>(true);
   const [latencyMs, setLatencyMs] = useState<number | null>(null);
@@ -86,6 +105,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const toastTimers = useRef<Map<string, number>>(new Map());
+
+  const setTheme = useCallback((next: ThemeMode) => {
+    setThemeState(next);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next: ThemeMode = prev === 'light' ? 'dark' : 'light';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
+    root.dataset.theme = theme;
+  }, [theme]);
 
   const loginOperator = useCallback((email: string, name?: string) => {
     const cleanEmail = email.trim() || 'operator@raahrakshak.gov.in';
@@ -150,15 +196,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCheckingHealth(true);
     const started = performance.now();
     try {
-      const res = await apiClient.getHealth(overrideUrl);
+      const [res, aiRes] = await Promise.all([
+        apiClient.getHealth(overrideUrl),
+        apiClient.getAiStatus(overrideUrl).catch(() => null),
+      ]);
       const elapsed = Math.round(performance.now() - started);
       setHealth(res);
-      setBackendOnline(res.status === 'healthy');
+      setAiStatus(aiRes);
+      setBackendOnline(res.status === 'healthy' || (aiRes?.available ?? false));
       setLatencyMs(elapsed);
       setLastChecked(new Date().toISOString());
       return true;
     } catch {
       setHealth(null);
+      setAiStatus(null);
       setBackendOnline(false);
       setLatencyMs(null);
       setLastChecked(new Date().toISOString());
@@ -255,11 +306,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   return (
     <AppContext.Provider
       value={{
+        theme,
+        toggleTheme,
+        setTheme,
         operator,
         isAuthenticated: Boolean(operator),
         loginOperator,
         logoutOperator,
         health,
+        aiStatus,
         backendOnline,
         checkingHealth,
         latencyMs,
