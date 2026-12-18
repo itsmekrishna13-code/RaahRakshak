@@ -17,8 +17,6 @@ import {
   Search,
   Settings,
   User,
-  Wifi,
-  WifiOff,
   X,
 } from 'lucide-react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -46,8 +44,6 @@ export const AppShell: React.FC = () => {
     operator,
     logoutOperator,
     backendOnline,
-    checkingHealth,
-    latencyMs,
     notifications,
     unreadCount,
     markNotificationRead,
@@ -345,35 +341,8 @@ export const AppShell: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Status + Notifications + Profile */}
+          {/* Right Notifications + Profile */}
           <div className="flex items-center gap-2.5 sm:gap-3">
-            {/* Backend Connectivity Pill */}
-            <Link
-              to="/settings"
-              title="View backend connectivity diagnostics"
-              className={`inline-flex h-10 items-center gap-2 rounded-lg border px-3.5 text-sm font-semibold transition-colors ${
-                checkingHealth
-                  ? 'border-[#E4E4E0] bg-[#F7F7F5] text-[#5C5F66]'
-                  : backendOnline
-                    ? 'border-[#A6F4C5] bg-[#ECFDF3] text-[#0E7A4B]'
-                    : 'border-[#FECAD0] bg-[#FFF1F3] text-[#C01F32]'
-              }`}
-            >
-              {backendOnline ? (
-                <Wifi className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">
-                {checkingHealth ? 'Checking API' : backendOnline ? 'API Connected' : 'API Offline'}
-              </span>
-              {backendOnline && latencyMs !== null && (
-                <span className="hidden font-mono text-[11px] opacity-80 md:inline">
-                  {latencyMs}ms
-                </span>
-              )}
-            </Link>
-
             {/* Notification Centre */}
             <div ref={notifRef} className="relative">
               <button

@@ -9,7 +9,7 @@ const ROUTES = [
   { path: '/analytics', title: 'Analytics & Insights' },
   { path: '/reports', title: 'Inspection Reports' },
   { path: '/settings', title: 'Settings' },
-  { path: '/help', title: 'Help & Documentation' },
+  { path: '/help', title: 'About RAAHRAKSHAK' },
 ];
 
 async function signInViaIntroPage(page: Page) {
@@ -124,7 +124,7 @@ test.describe('RAAHRAKSHAK UI & Functional Verification', () => {
     for (const r of ROUTES) {
       await page.goto(r.path, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('h1')).toContainText(r.title);
-      await expect(page.getByText('API Connected').first()).toBeVisible();
+      await expect(page.locator('header a[href="/settings"]')).toHaveCount(0);
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > window.innerWidth
@@ -228,9 +228,10 @@ test.describe('RAAHRAKSHAK UI & Functional Verification', () => {
     await page.getByRole('button', { name: /Run Health Check/i }).click();
     await expect(page.getByText('Healthy').first()).toBeVisible();
 
-    // Help docs
+    // About page
     await page.goto('/help', { waitUntil: 'networkidle' });
-    await expect(page.getByText('Integrated Backend API Contracts')).toBeVisible();
+    await expect(page.getByText('Core Platform Capabilities')).toBeVisible();
+    await expect(page.getByText('Ready to inspect your road network?')).toBeVisible();
 
     // Live Investigation tab & camera switching
     await page.goto('/live', { waitUntil: 'networkidle' });
