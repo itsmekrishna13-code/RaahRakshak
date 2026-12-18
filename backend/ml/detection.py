@@ -245,6 +245,14 @@ def reset_model_cache() -> None:
         _onnx_session = None
 
 
+def is_onnx_cpu_mode() -> bool:
+    """Public helper indicating whether inference is using the single-threaded ONNX CPU fallback."""
+    return _use_onnx_backend()
+
+
+_onnx_infer_lock = threading.Lock()
+
+
 def _get_onnx_session() -> Any:
     """Load and cache the lightweight ONNX Runtime CPU session once."""
     global _onnx_session
@@ -256,8 +264,11 @@ def _get_onnx_session() -> Any:
         if ort is None or not _ONNX_MODEL_PATH.is_file():
             raise ModelError("ONNX detection model is unavailable.")
         try:
+            cv2.setNumThreads(1)
             sess_opts = ort.SessionOptions()
-            sess_opts.intra_op_num_threads = 2
+            sess_opts.intra_op_num_threads = 1
+            sess_opts.inter_op_num_threads = 1
+            sess_opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
             sess_opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
             _onnx_session = ort.InferenceSession(
                 str(_ONNX_MODEL_PATH),
@@ -289,7 +300,8 @@ def _predict_onnx(frame: np.ndarray, threshold: float, imgsz: int = 640) -> list
 
     try:
         input_name = sess.get_inputs()[0].name
-        output = sess.run(None, {input_name: blob})[0]
+        with _onnx_infer_lock:
+            output = sess.run(None, {input_name: blob})[0]
     except Exception as exc:
         logger.error("ONNX inference failed (%s).", type(exc).__name__)
         raise ModelError("Detection model failed while processing a frame.") from exc

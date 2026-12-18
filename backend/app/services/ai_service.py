@@ -274,8 +274,11 @@ def detect_video(
     height = int(meta["height"])
     total_frame_count = int(meta.get("frame_count") or 0)
     duration_sec = round(float(meta["duration_s"]), 2)
-    # Run smooth per-frame inference for clips up to ~900 frames so boxes track continuously.
-    if 0 < total_frame_count <= 900:
+    # Run smooth per-frame inference on GPU/PyTorch; sample smartly on CPU-only ONNX cloud tiers
+    # so video detection stays fast without starving health checks.
+    if ml_detection.is_onnx_cpu_mode():
+        step = max(1, total_frame_count // 18) if total_frame_count > 0 else max(1, int(round(native_fps)))
+    elif 0 < total_frame_count <= 900:
         step = 1
     elif total_frame_count > 900:
         step = max(1, total_frame_count // 600)

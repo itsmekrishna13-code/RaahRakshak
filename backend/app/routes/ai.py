@@ -7,6 +7,7 @@ from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from starlette.concurrency import run_in_threadpool
 
 import ml.detection as ml_detection
 from app.config import get_settings
@@ -119,7 +120,8 @@ async def detect_image_endpoint(
 
     temp_path = await _stream_upload_to_temp(file, suffix, settings.max_image_bytes)
     try:
-        return detect_image(
+        return await run_in_threadpool(
+            detect_image,
             temp_path,
             filename,
             conf_threshold=_parse_optional_float(confidence_threshold),
@@ -146,7 +148,8 @@ async def detect_video_endpoint(
 
     temp_path = await _stream_upload_to_temp(file, suffix, settings.max_video_bytes)
     try:
-        return detect_video(
+        return await run_in_threadpool(
+            detect_video,
             temp_path,
             filename,
             conf_threshold=_parse_optional_float(confidence_threshold),
