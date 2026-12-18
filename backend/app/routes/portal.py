@@ -459,6 +459,49 @@ def list_inspections(
     }
 
 
+def _persist_image_to_supabase(inspection_id: str, suffix: str, url: str) -> str:
+    """Upload a locally saved /media/ai/ or /media/uploads/ image to public Supabase Storage."""
+    if not url or url.startswith("http://") or url.startswith("https://"):
+        return url
+    sb = get_supabase_client()
+    if sb is None:
+        return url
+    try:
+        from PIL import Image
+        from app.config import get_settings
+
+        filename = Path(url).name
+        src: Optional[Path] = None
+        if url.startswith("/media/ai/"):
+            cand = (get_settings().output_dir / "ai" / filename)
+            if cand.is_file():
+                src = cand
+        elif url.startswith("/media/uploads/"):
+            cand = (_MEDIA_ROOT / "uploads" / filename)
+            if cand.is_file():
+                src = cand
+        if src is None:
+            return url
+
+        img = Image.open(src).convert("RGB")
+        if img.width > 960:
+            nh = int(round(img.height * (960.0 / img.width)))
+            img = img.resize((960, nh), Image.Resampling.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=82, optimize=True)
+        obj_path = f"{inspection_id}_{suffix}.jpg"
+        sb.storage.from_("road-media").upload(
+            path=obj_path,
+            file=buf.getvalue(),
+            file_options={"content-type": "image/jpeg", "upsert": "true"},
+        )
+        settings = get_settings()
+        return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/public/road-media/{obj_path}"
+    except Exception as exc:
+        logger.warning("Supabase road-media upload skipped (%s).", type(exc).__name__)
+        return url
+
+
 @router.post("/api/inspections")
 async def save_inspection(request: Request) -> dict[str, Any]:
     payload = await request.json()
@@ -491,8 +534,8 @@ async def save_inspection(request: Request) -> dict[str, Any]:
         "longitude": float(loc.get("longitude") or 77.0266),
         "media_type": str(payload.get("media_type") or "image"),
         "source_filename": str(payload.get("filename") or "upload"),
-        "original_url": str(payload.get("original_url") or ""),
-        "annotated_url": str(payload.get("annotated_url") or ""),
+        "original_url": _persist_image_to_supabase(new_id, "orig", str(payload.get("original_url") or "")),
+        "annotated_url": _persist_image_to_supabase(new_id, "ann", str(payload.get("annotated_url") or "")),
         "annotated_video_url": payload.get("annotated_video_url"),
         "primary_category": primary_category,
         "severity": str(payload.get("highest_severity") or "Low"),
