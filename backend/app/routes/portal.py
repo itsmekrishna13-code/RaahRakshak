@@ -502,6 +502,35 @@ def _persist_image_to_supabase(inspection_id: str, suffix: str, url: str) -> str
         return url
 
 
+def _persist_video_to_supabase(inspection_id: str, url: Optional[str]) -> Optional[str]:
+    """Upload a locally saved /media/ai/*.mp4 video (<= 25 MB) to public Supabase Storage."""
+    if not url or url.startswith("http://") or url.startswith("https://"):
+        return url
+    sb = get_supabase_client()
+    if sb is None:
+        return url
+    try:
+        from app.config import get_settings
+
+        filename = Path(url).name
+        if not url.startswith("/media/ai/") or not filename.lower().endswith(".mp4"):
+            return url
+        src = get_settings().output_dir / "ai" / filename
+        if not src.is_file() or src.stat().st_size > 25 * 1024 * 1024:
+            return url
+        obj_path = f"{inspection_id}_video.mp4"
+        sb.storage.from_("road-media").upload(
+            path=obj_path,
+            file=src.read_bytes(),
+            file_options={"content-type": "video/mp4", "upsert": "true"},
+        )
+        settings = get_settings()
+        return f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/public/road-media/{obj_path}"
+    except Exception as exc:
+        logger.warning("Supabase road-media video upload skipped (%s).", type(exc).__name__)
+        return url
+
+
 @router.post("/api/inspections")
 async def save_inspection(request: Request) -> dict[str, Any]:
     payload = await request.json()
@@ -536,7 +565,7 @@ async def save_inspection(request: Request) -> dict[str, Any]:
         "source_filename": str(payload.get("filename") or "upload"),
         "original_url": _persist_image_to_supabase(new_id, "orig", str(payload.get("original_url") or "")),
         "annotated_url": _persist_image_to_supabase(new_id, "ann", str(payload.get("annotated_url") or "")),
-        "annotated_video_url": payload.get("annotated_video_url"),
+        "annotated_video_url": _persist_video_to_supabase(new_id, payload.get("annotated_video_url")),
         "primary_category": primary_category,
         "severity": str(payload.get("highest_severity") or "Low"),
         "confidence": round(top_conf, 4),
