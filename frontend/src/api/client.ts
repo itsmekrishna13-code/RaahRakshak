@@ -45,14 +45,24 @@ export class ApiError extends Error {
 }
 
 export function getStoredApiBaseUrl(): string {
+  const envBase = ((import.meta.env.VITE_API_BASE_URL as string | undefined) || '').replace(/\/+$/, '');
+  const isRemoteHost =
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1';
   try {
     const saved = localStorage.getItem(API_BASE_STORAGE_KEY);
-    if (saved !== null) return saved.replace(/\/+$/, '');
+    if (saved !== null) {
+      const cleaned = saved.trim().replace(/\/+$/, '');
+      const isStaleLocal =
+        isRemoteHost &&
+        (!cleaned || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleaned));
+      if (!isStaleLocal) return cleaned;
+    }
   } catch {
     // ignore storage errors
   }
-  const envBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
-  return envBase.replace(/\/+$/, '');
+  return envBase;
 }
 
 export function setStoredApiBaseUrl(url: string): string {
