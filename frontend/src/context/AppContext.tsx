@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { apiClient, getStoredApiBaseUrl, setStoredApiBaseUrl } from '../api/client';
+import { consumeMagicLinkFromUrl } from '../api/supabaseAuth';
 import type { AiStatusResponse, AppSettings, HealthResponse, NotificationItem } from '../types/api';
 
 export interface ToastMessage {
@@ -181,6 +182,27 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     },
     [dismissToast]
   );
+
+  // Automatically complete sign-in when returning from a Supabase Gmail verification magic link
+  useEffect(() => {
+    let active = true;
+    consumeMagicLinkFromUrl()
+      .then((user) => {
+        if (!active || !user) return;
+        loginOperator(user.email);
+        pushToast({
+          title: 'Email Verified & Signed In',
+          description: `Authenticated ${user.email} via Supabase Auth.`,
+          variant: 'success',
+        });
+      })
+      .catch(() => {
+        // ignore invalid/expired links
+      });
+    return () => {
+      active = false;
+    };
+  }, [loginOperator, pushToast]);
 
   const refreshNotifications = useCallback(async () => {
     try {
