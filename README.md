@@ -13,7 +13,7 @@
 
 ---
 
-RaahRakshak turns raw road photography and dashcam videos into **geo-verified, actionable maintenance intelligence** for highway operators, road auditors, and urban planners across India. Built on a road-damage-trained **YOLO11n** pipeline with a live **Supabase + Render + Vercel** stack.
+RaahRakshak turns raw road photography and dashcam videos into **geo-verified, actionable maintenance intelligence** for highway operators, road auditors, and urban planners across India. Built on a road-damage-trained **YOLO11n** pipeline with a live **Supabase + Render + Vercel** stack.hi
 
 **One rule: the AI detects, the engineer verifies, the system prioritizes.**
 
