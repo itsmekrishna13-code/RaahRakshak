@@ -48,19 +48,19 @@ const CAPABILITIES = [
 
 const AUDIENCES = [
   {
-    role: 'Civil & Highway Engineers',
+    role: 'Highway O&M Contractors & Toll Operators (NHAI / Expressways)',
     description:
       'Rapidly triage structural fatigue and prioritize high-risk corridors with standardized severity grading.',
     icon: HardHat,
   },
   {
-    role: 'Municipal & Public Works Teams',
+    role: 'Third-Party Road Auditors & Civil Consultants (PWD / PMGSY)',
     description:
       'Optimize maintenance budgets, reduce response times, and maintain audit-ready inspection records.',
     icon: Building2,
   },
   {
-    role: 'Smart-City & Transport Planners',
+    role: 'Large Private Townships / MIDC Parks',
     description:
       'Track long-term pavement degradation trends across regions to plan preventive resurfacing.',
     icon: Compass,
