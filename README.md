@@ -4,7 +4,7 @@
 
 # RaahRakshak
 
-**AI-powered road damage detection and infrastructure intelligence platform for Indian highways**
+**AI-powered road damage detection and infrastructure intelligence platform for Indian highways and roads**
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-raahrakshak--ai.vercel.app-111111?style=flat-square&logo=vercel&logoColor=white)](https://raahrakshak-ai.vercel.app)
 [![Tests](https://img.shields.io/badge/pytest-130%20passed-2EA44F?style=flat-square&logo=pytest&logoColor=white)](#testing)
